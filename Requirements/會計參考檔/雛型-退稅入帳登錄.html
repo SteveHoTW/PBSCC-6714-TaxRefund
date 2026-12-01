@@ -1,0 +1,673 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>退稅入帳登錄</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font:12px/1.4 Tahoma,Arial,"Microsoft JhengHei",sans-serif;color:#222;background:#fff}
+  .tabbar{display:flex;background:linear-gradient(#2d8ad8,#1e6fb8);height:38px;border-bottom:1px solid #15558f}
+  .tab{display:flex;align-items:center;gap:6px;padding:0 16px;color:#fff;font-weight:bold;font-size:14px;cursor:pointer;border-right:1px solid #4d9fe0;user-select:none;white-space:nowrap}
+  .tab .ico{width:16px;height:16px;border-radius:3px;background:#fff;opacity:.85;display:inline-block}
+  .tab.active{background:#e8f1fa;color:#1e5f9e}
+  .tab.active .ico{background:#1e5f9e}
+  .panel{display:none}
+  .panel.active{display:block}
+  .sectionbar{display:flex;align-items:center;background:linear-gradient(#2d8ad8,#1e6fb8);height:34px}
+  .sectionbar .lbl{display:flex;align-items:center;gap:8px;background:#e8f1fa;color:#1e5f9e;font-weight:bold;font-size:14px;height:34px;padding:0 14px}
+  .search{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:8px 10px;border-bottom:1px solid #cfd8e3}
+  .search label{white-space:nowrap}
+  .search .fld{display:inline-flex;align-items:center;gap:6px}
+  .search input[type=text]{height:24px;border:1px solid #b5c4d4;padding:0 6px;font:inherit;min-width:110px;background:#fff;color:#222}
+  .combo{position:relative;display:inline-flex;align-items:center;height:24px;border:1px solid #b5c4d4;background:#fff;min-width:170px;cursor:pointer;user-select:none}
+  .combo .txt{flex:1;padding:0 6px;color:#222;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .combo .txt.ph{color:#999}
+  .combo .clr{width:15px;height:15px;border-radius:50%;background:#c9d2db;color:#fff;font-size:11px;line-height:15px;text-align:center;margin-right:3px}
+  .combo .clr:hover{background:#9fb3c8}
+  .combo .arr{width:20px;height:22px;border-left:1px solid #e3e9f0;display:flex;align-items:center;justify-content:center;color:#666;font-size:9px}
+  .combo.open{border-color:#7fb3e6;box-shadow:0 0 0 1px #c6dcf2}
+  .combo .list{display:none;position:absolute;top:23px;left:-1px;min-width:calc(100% + 2px);background:#fff;border:1px solid #9fb3c8;box-shadow:0 3px 10px rgba(0,0,0,.25);z-index:6;max-height:240px;overflow-y:auto}
+  .combo.open .list{display:block}
+  .combo .it{padding:6px 10px;white-space:nowrap;color:#222}
+  .combo .it:hover{background:#e8f1fa}
+  .combo .it.sel{background:#d9e8f6}
+  .btn{display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 10px;border:1px solid #9fb3c8;border-radius:3px;background:linear-gradient(#fff,#e6edf5);font:inherit;font-weight:bold;cursor:pointer;color:#1e3f66}
+  .btn:hover{background:linear-gradient(#fff,#d6e3f1)}
+  .btn .dot{width:14px;height:14px;border-radius:50%;display:inline-block;background:#3ba63b;box-shadow:inset 0 0 0 3px #d9f2d9}
+  .btn.blue .dot{background:#2d7fd3;box-shadow:inset 0 0 0 3px #d6e6f8}
+  .btn.gray .dot{background:#8a99ab;box-shadow:inset 0 0 0 3px #e4e9ee}
+  .toolbar{display:flex;align-items:center;gap:14px;padding:8px 10px;border-bottom:1px solid #cfd8e3;flex-wrap:wrap}
+  table.grid{border-collapse:collapse;width:100%;table-layout:fixed}
+  table.grid th{background:linear-gradient(#f7f9fb,#e3e9f0);border:1px solid #cfd8e3;padding:10px 6px;font-weight:bold;text-align:center;color:#2b3a4a}
+  table.grid td{border:1px solid #e2e8ef;padding:6px;height:30px;vertical-align:middle;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  table.grid td.r,table.grid th.r{text-align:right}
+  table.grid td.c{text-align:center}
+  table.grid tbody tr:nth-child(even) td{background:#fafcfe}
+  table.grid tr.over td{background:#fde9e7 !important}
+  table.grid tr.late td{background:#fff6dd !important}
+  table.grid tr.late.over td{background:#fde9e7 !important}
+  table.grid tr.total td{background:#eef3f8 !important;font-weight:bold}
+  table.grid input.amt{width:100%;height:24px;border:1px solid #b5c4d4;padding:0 6px;text-align:right;font:inherit;color:#222;background:#fff}
+  table.grid input.amt:focus{outline:2px solid #7fb3e6;border-color:#7fb3e6}
+  table.grid input.dt{width:100%;height:24px;border:1px solid #b5c4d4;padding:0 6px;font:inherit;color:#222;background:#fff}
+  a.cnt{color:#1e5f9e;text-decoration:underline;cursor:pointer;font-weight:bold}
+  .exp{display:inline-block;width:14px;height:14px;line-height:12px;text-align:center;border:1px solid #9fb3c8;border-radius:2px;background:#fff;color:#1e5f9e;cursor:pointer;font-size:11px;user-select:none}
+  tr.detail td{background:#f6f9fc !important;white-space:normal;padding:8px 10px 10px 34px}
+  table.sub{border-collapse:collapse;width:100%;font-size:11px;background:#fff}
+  .subwrap{overflow:auto;max-width:100%;max-height:300px;border:1px solid #d5dee8}
+  .subwrap table.sub th{position:sticky;top:0;z-index:1;white-space:nowrap}
+  table.sub th{background:#eef3f8;border:1px solid #d5dee8;padding:4px 6px;font-weight:bold;text-align:center}
+  table.sub td{border:1px solid #e2e8ef;padding:3px 6px;white-space:nowrap}
+  table.sub td.r{text-align:right}
+  table.sub tr.over td{background:#fde9e7}
+  table.sub tr.late td{background:#fff6dd}
+  table.sub tr.undecl td{color:#7a4b00}
+  .empty{height:300px}
+  .pager{display:flex;align-items:center;gap:12px;padding:6px 10px;border-top:1px solid #cfd8e3;color:#444}
+  .pager .right{margin-left:auto}
+  .status-chip{display:inline-block;padding:1px 8px;border-radius:9px;font-size:11px;background:#eef3f8;border:1px solid #c7d4e2;margin-right:3px}
+  .status-chip.ok{background:#e3f4e3;border-color:#9ccf9c}
+  .status-chip.warn{background:#fde9e7;border-color:#e6a39a}
+  .status-chip.wait{background:#e6f0fb;border-color:#9fc0e6}
+  .status-chip.none{background:#fff6dd;border-color:#e3c57a}
+  .hint{padding:10px 12px;color:#555;background:#f6f8fa;border:1px dashed #c7d4e2;margin:10px;line-height:1.7}
+  .hint code{background:#fff;border:1px solid #dde;padding:0 4px}
+  .legend{display:flex;gap:16px;align-items:center;padding:4px 10px;color:#555}
+  .legend i{display:inline-block;width:14px;height:12px;border:1px solid #cfd8e3;vertical-align:middle;margin-right:4px}
+  .mask{display:none;position:fixed;inset:0;background:rgba(40,60,80,.45);z-index:10}
+  .mask.show{display:block}
+  .win{position:fixed;top:40px;left:50%;transform:translateX(-50%);width:1100px;max-width:97vw;background:#fff;border:1px solid #1e5f9e;box-shadow:0 8px 30px rgba(0,0,0,.35);z-index:11;display:none}
+  .win.show{display:block}
+  .win .wh{display:flex;align-items:center;justify-content:space-between;background:linear-gradient(#2d8ad8,#1e6fb8);color:#fff;font-weight:bold;font-size:13px;padding:7px 10px}
+  .win .wh .x{cursor:pointer;background:#fff;color:#1e5f9e;border-radius:3px;width:18px;height:18px;line-height:18px;text-align:center;font-weight:bold}
+  .win .wb{padding:10px;max-height:72vh;overflow:auto}
+  .win .wf{display:flex;justify-content:flex-end;gap:8px;padding:8px 10px;border-top:1px solid #cfd8e3;background:#f3f6f9;align-items:center}
+  .win .wf{flex-wrap:wrap}
+  .win .wf .left{order:2;flex:1 1 100%;color:#345;line-height:1.6}
+  .btn{white-space:nowrap}
+  .win .meta{display:flex;gap:18px;margin-bottom:8px;color:#345;flex-wrap:wrap}
+  .diff-neg{color:#c0392b}
+  .diff-pos{color:#1e7d3a}
+  .toast{position:fixed;right:20px;bottom:50px;background:#1e5f9e;color:#fff;padding:10px 14px;border-radius:4px;box-shadow:0 4px 14px rgba(0,0,0,.3);display:none;z-index:20}
+  .toast.show{display:block}
+  .filelist{margin:8px 0 0;padding:0;list-style:none;color:#345}
+  .filelist li{padding:2px 0}
+  .filelist li.bad{color:#c0392b}
+</style>
+</head>
+<body>
+
+<div class="tabbar">
+  <div class="tab" data-tab="summary"><span class="ico"></span>Summary</div>
+  <div class="tab" data-tab="apinvoice"><span class="ico"></span>AP Invoice (Add/Edit)</div>
+  <div class="tab" data-tab="payable"><span class="ico"></span>Payable (Approve/Print)</div>
+  <div class="tab" data-tab="nonap"><span class="ico"></span>Non A/P</div>
+  <div class="tab" data-tab="bank"><span class="ico"></span>Bank Reconciliation</div>
+  <div class="tab active" data-tab="refund"><span class="ico"></span>Tax Refund (退稅)</div>
+</div>
+
+<div class="panel" id="p-summary"><div class="hint">示意頁籤（無互動）：Summary。</div></div>
+<div class="panel" id="p-apinvoice">
+  <div class="sectionbar"><div class="lbl"><span class="ico"></span>Search</div></div>
+  <div class="search">
+    <span class="fld"><label>Company :</label><select><option>All</option><option>Capbarbell-IL ( CAP-IL )</option><option>NBZH ( CAP-NB )</option><option>TJZHJ ( CAP-TJ )</option></select></span>
+    <span class="fld"><label>Vendor :</label><input type="text" disabled></span>
+    <span class="fld"><label>Pay To :</label><input type="text" disabled></span>
+    <span class="fld"><label>Invoice # :</label><input type="text"></span>
+    <span class="fld"><label>PO/Reference # :</label><input type="text"></span>
+    <span class="fld"><label>Post Date :</label><input type="text" style="min-width:90px"> <label>To</label> <input type="text" style="min-width:90px"></span>
+    <span class="fld"><label>Type :</label><select><option>All</option></select></span>
+    <span class="fld"><label>Status :</label><select><option>Draft, Draft (Returned)…</option></select></span>
+    <span class="fld"><label>Payment :</label><select><option>All</option></select></span>
+    <span class="fld"><label>Currency :</label><select><option>All</option></select></span>
+    <button class="btn blue"><span class="dot"></span>GO</button>
+    <button class="btn"><span class="dot"></span>Add</button>
+  </div>
+  <div class="toolbar"><button class="btn"><span class="dot"></span>Accept</button><b>Selected : Invoice Amount <u>$0.00</u></b><b>Balance <u>$0.00</u></b></div>
+  <table class="grid"><thead><tr><th style="width:40px"></th><th style="width:40px"></th><th>Company #</th><th>Vendor #</th><th>Pay To #</th><th style="width:16%">Remit To</th><th>Status</th><th>Invoice Type</th><th>Invoice #</th><th style="width:16%">PO/Reference #</th><th>Post Date</th><th>Invoice Date</th></tr></thead></table>
+  <div class="empty" style="height:420px"></div>
+  <div class="pager">« ‹ 第 <input type="text" value="1" style="width:40px;text-align:center"> 頁，共0頁 › » <span class="right">沒有任何資料</span></div>
+</div>
+<div class="panel" id="p-payable"><div class="hint">示意頁籤（無互動）：Payable (Approve/Print)。</div></div>
+<div class="panel" id="p-nonap"><div class="hint">示意頁籤（無互動）：Non A/P。</div></div>
+<div class="panel" id="p-bank"><div class="hint">示意頁籤（無互動）：Bank Reconciliation。</div></div>
+
+<div class="panel active" id="p-refund">
+  <div class="sectionbar"><div class="lbl"><span class="ico"></span>Search</div></div>
+  <div class="search">
+    <span class="fld"><label>Company :<span style="color:#c0392b"> *</span></label><select id="q-co" style="min-width:170px"><option value="">（必選）</option><option value="NBCP-E">NBCP-E</option><option value="TJZYJ-E">TJZYJ-E</option><option value="DJCP-E">DJCP-E</option></select></span>
+    <span class="fld"><label>年度 :</label><select id="q-y1" style="min-width:90px"><option value="2025">2025</option><option value="2026" selected>2026</option></select> <label>To</label> <select id="q-y2" style="min-width:90px"><option value="2025">2025</option><option value="2026" selected>2026</option></select></span>
+    <button class="btn blue" id="btn-go"><span class="dot"></span>GO</button>
+  </div>
+  <div class="toolbar">
+    <button class="btn" id="btn-upload"><span class="dot"></span>Upload 申報表（可多選）</button>
+    <input type="file" id="file" multiple accept=".xls,.xlsx" style="display:none"><span id="fmt-show" style="color:#555;margin:0 6px"></span>
+    <button class="btn gray" id="btn-demo"><span class="dot"></span>模擬上傳 202610 批次（免選檔）</button>
+    <button class="btn gray" id="btn-help"><span class="dot"></span>檔案說明</button>
+    <span class="fld"><label>差異容許值 :</label><input type="text" id="tol" value="1.00" style="width:70px;height:24px;border:1px solid #b5c4d4;padding:0 6px;text-align:right;font:inherit"></span>
+    <b id="year-sum"></b>
+  </div>
+  <div class="legend"><span><i style="background:#fff6dd"></i>延遲：有 BOL 已過預計退稅日仍未入帳</span><span><i style="background:#fde9e7"></i>差異：實際退稅額與應退稅額差超過容許值</span><span>▸ 展開看該月各次申報；點「出口報關數」看單張 BOL</span></div>
+  <table class="grid" id="main">
+    <thead><tr>
+      <th style="width:30px"></th>
+      <th style="width:80px">出口月份</th>
+      <th style="width:80px">出口報關數</th>
+      <th style="width:96px">已退稅報關數</th>
+      <th class="r" style="width:120px">出口金額(US$)</th>
+      <th class="r" style="width:120px">應退稅額(¥)</th>
+      <th class="r" style="width:120px">已申報金額(¥)</th>
+      <th class="r" style="width:120px">已退稅額(¥)</th>
+      <th class="r" style="width:120px">未退稅額(¥)<br><label style="font-weight:normal;cursor:pointer;white-space:nowrap"><input type="checkbox" id="f-unref" style="vertical-align:middle;margin:3px 3px 0 0">Non-Zero</label></th>
+      <th class="r" style="width:100px">差異(¥)<br><label style="font-weight:normal;cursor:pointer;white-space:nowrap"><input type="checkbox" id="f-diff" style="vertical-align:middle;margin:3px 3px 0 0">Non-Zero</label></th>
+      <th style="width:60px">申報次</th>
+      <th style="width:90px">最後申報日</th>
+      <th>最後退稅日</th>
+    </tr></thead>
+    <tbody id="main-body"></tbody>
+  </table>
+  <div class="empty" id="main-empty"></div>
+  <div class="pager">« ‹ 第 <input type="text" value="1" style="width:40px;text-align:center"> 頁，共<span id="pages">0</span>頁 › » <span class="right" id="nodata">請先選擇 Company 再按 GO</span></div>
+  <div class="hint">
+    <b>三層呈現（仿大胖子表 2015-2024 頁籤）</b>：第一層一個出口月份一列（應退、已退、未退、差異）；按 ▸ 展開第二層，看該月分到哪幾次申報（申報日、批次號、金額、實際退稅日）；點「出口報關數」進第三層看單張 BOL，再點「明細」看申報表逐列資料。<br>
+    <b>退稅由每間出口公司各自處理</b>：Company 是查詢與上傳的必填條件（出口公司代碼：NBCP-E、TJZYJ-E、DJCP-E），匯入的申報表一律掛在所選公司下。<br><b>申報表格式依出口公司</b>：各家公司用哪個稅務局的格式由設定決定（NBCP-E → 寧波稅務局；TJZYJ-E、DJCP-E → 天津稅務局）。上傳的檔案版面跟所選公司的格式不符時，會提示錯誤。<br>
+    <b>上傳的檔案</b>：出口退稅申報系統下載的「<b>進貨明細申報表</b>」與「<b>出口明細申報表</b>」（.xls／.xlsx 原檔）。系統讀表頭的申報年月、批次、申報退稅額，與明細的關聯號、報關單號、出口日期、可退稅額；同批次兩張表合併成一個批次；確認入帳後依報關單號對回 BOL、依出口日期歸入出口月份。<br>
+    <b>示意數字</b>：NBCP-E 2026 年各批次的申報日、退稅日、退稅額取自 Ellyn 的 2026SUM 工作表；BOL 拆分、出口金額、202610 批次與未申報 BOL 為示意。實際退稅金額與日期由使用者依銀行入帳填寫。
+  </div>
+</div>
+
+<div class="mask" id="mask"></div>
+<div class="win" id="win">
+  <div class="wh"><span>申報表匯入 — 登錄實際退稅金額</span><span class="x" id="win-x">×</span></div>
+  <div class="wb">
+    <div class="meta"><span>讀入檔案：<b id="m-files">0</b> 個，批次：<b id="m-batches">0</b> 個</span><span>可退稅金額合計：<b id="m-expect">¥0.00</b></span><span>實際退稅金額合計：<b id="m-actual">¥0.00</b></span><span>差異合計：<b id="m-diff">¥0.00</b></span></div>
+    <table class="grid" id="dlg">
+      <thead><tr>
+        <th style="width:44px">#</th>
+        <th>檔案名稱</th>
+        <th style="width:80px">申報年月</th>
+        <th style="width:70px">申報批次</th>
+        <th class="r" style="width:140px">可退稅金額(¥)</th>
+        <th class="r" style="width:160px">實際退稅金額(¥)</th>
+        <th class="r" style="width:120px">差異(¥)</th>
+        <th style="width:80px">明細筆數</th>
+        <th style="width:110px">申報日 <span style="color:#c0392b">*</span></th>
+        <th style="width:110px">入帳日 <span style="color:#c0392b">*</span></th>
+      </tr></thead>
+      <tbody id="dlg-body"></tbody>
+      <tfoot><tr><th colspan="4" class="r">合計</th><th class="r" id="f-expect">¥0.00</th><th class="r" id="f-actual">¥0.00</th><th class="r" id="f-diff">¥0.00</th><th></th><th></th><th></th></tr></tfoot>
+    </table>
+    <ul class="filelist" id="dlg-errors"></ul>
+  </div>
+  <div class="wf">
+    <span class="left">實際退稅金額＝明細各列實際退稅金額即時加總，點「明細筆數」展開明細逐列調整；差異超過容許值（<b id="tol-show">¥1.00</b>）以底色標示。CAP# 對不到時請輸入，系統檢查是否存在且屬於所選 Company 的出口公司。申報表裡沒有申報日與入帳日，請依實際日期填寫（必填）。</span>
+    <button class="btn gray" id="win-cancel"><span class="dot"></span>取消</button>
+    <button class="btn" id="win-ok"><span class="dot"></span>確認入帳</button>
+  </div>
+</div>
+
+<div class="win" id="win-b" style="width:1340px">
+  <div class="wh"><span id="win-b-title">BOL 明細</span><span class="x" id="win-b-x">×</span></div>
+  <div class="wb">
+    <div class="meta" id="win-b-meta"></div>
+    <table class="grid" id="bgrid">
+      <thead><tr>
+        <th style="width:44px">#</th>
+        <th style="width:110px">CAP#</th>
+        <th style="width:84px">B/L Date</th>
+        <th style="width:50px">工廠數</th>
+        <th class="r" style="width:110px">工廠貨款(¥)</th>
+        <th class="r" style="width:50px">退稅率</th>
+        <th class="r" style="width:110px">應退稅額(¥)</th>
+        <th style="width:84px">預計退稅日</th>
+        <th style="width:70px">申報年月</th>
+        <th style="width:64px">申報批次</th>
+        <th style="width:84px">申報日</th>
+        <th style="width:84px">實際退稅日</th>
+        <th class="r" style="width:110px">實際退稅額(¥)</th>
+        <th class="r" style="width:100px">補款(¥)</th>
+        <th class="r" style="width:90px">差異(¥)</th>
+      </tr></thead>
+      <tbody id="bgrid-body"></tbody>
+    </table>
+  </div>
+  <div class="wf"><span class="left">雛型：點 CAP# 會進明細頁（未做）；由上傳建立的列可點「明細」看申報表逐列資料。已退稅的列可點「補款」欄登錄稅局之後補退的款項；實際退稅額含補款。</span><button class="btn gray" id="win-b-close"><span class="dot"></span>關閉</button></div>
+</div>
+
+<div class="win" id="win-s" style="width:860px;top:90px;z-index:12">
+  <div class="wh"><span id="win-s-title">補款</span><span class="x" id="win-s-x">×</span></div>
+  <div class="wb">
+    <div class="meta" id="win-s-meta"></div>
+    <table class="grid" id="sgrid">
+      <thead><tr><th style="width:40px">#</th><th style="width:96px">補款日</th><th class="r" style="width:120px">補款金額(¥)</th><th>說明</th><th style="width:80px">登錄者</th><th style="width:150px">狀態</th></tr></thead>
+      <tbody id="sgrid-body"></tbody>
+    </table>
+    <div id="s-form" style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <b>新增補款</b>
+      補款日 <span style="color:#c0392b">*</span><input type="text" id="s-date" placeholder="yyyy-mm-dd" style="width:96px">
+      金額 <span style="color:#c0392b">*</span><input type="text" id="s-amt" placeholder="0.00" style="width:110px;text-align:right">
+      說明 <span style="color:#c0392b">*</span><input type="text" id="s-note" placeholder="例如：稅局補件後補退" style="width:240px">
+      <button class="btn" id="s-add"><span class="dot"></span>新增</button>
+    </div>
+    <p style="color:#345;line-height:1.7;margin:10px 0 0">補款記在這張 BOL（CAP#）底下，一筆補款一列；實際退稅額 = 批次入帳金額 + 有效補款合計，差異跟著重算。補款日要在批次入帳日以後、不能晚於今天；金額不設上限，補超過少收的差額時差異變正數，超過容許值會上底色。補款日在退稅關帳日當天或以前會被擋（雛型不檢查關帳）。登錄錯了不能改，由 Tax Refund Manager 取消後重新新增（雛型不分角色）。沒有補款的單維持原樣，差異留在退稅單。</p>
+  </div>
+  <div class="wf"><button class="btn gray" id="win-s-close"><span class="dot"></span>關閉</button></div>
+</div>
+
+<div class="win" id="win-h" style="width:820px">
+  <div class="wh"><span>檔案說明</span><span class="x" id="win-h-x">×</span></div>
+  <div class="wb" id="win-h-body" style="line-height:1.8">
+    <p><b>來源</b>：Ellyn 在中國稅務局的出口退稅申報系統申報後，下載兩張表（2026-11-06 會議紀錄）。範例：<code>外贸企业出口退税进货明细申报表_申报年月申报批次【202609-001】.xls</code>、<code>外贸企业出口退税出口明细申报表_申报年月申报批次【202609-001】.xls</code>。</p>
+    <p><b>表頭（兩張表相同）</b>：第 1 列表名；第 2 列「纳税人识别号」「申报年月：2026年09月」「申报批次：001」；第 3 列纳税人名称；第 4 列「申报退税额：5,412,856.22」→ 可退稅金額。</p>
+    <p><b>進貨明細申報表欄位</b>：序号、关联号、税种、凭证种类、进货凭证号、供货方纳税人识别号、开票日期、出口商品代码、商品名称、计量单位、数量、计税金额、征税率、退税率、可退税额、备注。每頁重複表頭，頁尾「第N页/共N页」，匯入時略過。</p>
+    <p><b>出口明細申報表欄位</b>：序号、关联号、出口发票号、出口货物报关单号、代理出口货物证明号、出口日期、出口商品代码、出口商品名称、计量单位、出口数量、美元离岸价、申报商品代码、退（免）税业务类型、备注。</p>
+    <p><b>關連號</b>：畫面上分兩欄顯示申報年月與申報批次（如 202609｜001），與檔名【202609-001】一致；表內每一列另有 17 碼关联号（202609001 + 8 碼序號），用來對應進貨列與出口列。</p>
+    <p><b>對回 BOL</b>：出口明細的「出口货物报关单号」21 碼，前 18 碼是報關單號，對 PBSC 海關預錄單 B_Customs_Declaration_Summary.CustomNO，再由 BOLNO 回到 PO_BOL；出口月份依報關單的出口日期或 B/L Date 歸月（待定）。</p>
+    <p><b>天津稅務局格式（原始档）</b>：範例 <code>外贸企业出口退税进货明细申报表（原始档）.xls</code>、<code>外贸企业出口退税出口明细申报表（原始档）.xls</code>（Rita 提供，202609 批次 001）。第 1 列就是欄名，之後全是明細，沒有表名、沒有分頁；每一列有「申报年月」「申报批次」欄；沒有表頭的申報退稅額與纳税人名称，可退稅金額用明細加總。出口明細多一欄「退税额」，會跟進貨明細同一个关联号的可退税额加總核對。欄名有少數不同（如「退税率%」「供货方纳税号」），以欄名開頭比對。</p>
+    <p><b>少收後補款</b>：稅局要求補件後補退的款項，不重新上傳申報表；在 BOL 明細視窗的「補款」欄逐筆登錄補款日、金額、說明。實際退稅額（W）含補款、差異（X）跟著重算；實際退稅日（V）維持批次入帳日，補款日另列。稅局沒有補退的，差異就留在退稅單。</p>
+    <p><b>兩張表沒有的資料</b>：申報日、稅局受理日、退稅入帳日、實際入帳金額。這些由使用者依銀行入帳登錄。</p>
+  </div>
+  <div class="wf"><button class="btn gray" id="win-h-close"><span class="dot"></span>關閉</button></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  const $=s=>document.querySelector(s);
+  const fmt=n=>'¥'+(Math.round(n*100)/100).toLocaleString('zh-TW',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const fmtU=n=>'US$'+(Math.round(n*100)/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const num=v=>{if(v==null||v==='')return NaN;if(typeof v==='number')return v;return +String(v).replace(/[,，¥\s]/g,'');};
+  const pad=n=>String(n).padStart(2,'0');
+  const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+  const today=()=>iso(new Date());
+  const addDays=(s,n)=>{const d=new Date(s+'T00:00:00');d.setDate(d.getDate()+n);return iso(d);};
+  const tol=()=>{const v=num($('#tol').value);return isFinite(v)?Math.abs(v):0;};
+  const r2=n=>Math.round(n*100)/100;
+  const bYm=k=>k?String(k).slice(0,6):'';const bNo=k=>k?String(k).slice(6):'';
+  const diffCls=d=>d<0?'diff-neg':d>0?'diff-pos':'';
+
+  // ---- Ext 風格 combobox ----
+  function makeCombo(sel){
+    const opts=[...sel.options].map(o=>({v:o.value,t:o.text,ph:o.value===''&&sel.id==='q-co'}));
+    const box=document.createElement('div');box.className='combo';if(sel.style.minWidth)box.style.minWidth=sel.style.minWidth;
+    box.innerHTML='<span class="txt"></span><span class="clr" title="清除">×</span><span class="arr">▼</span><div class="list"></div>';
+    const txt=box.querySelector('.txt'),list=box.querySelector('.list'),clr=box.querySelector('.clr');
+    opts.forEach(o=>{if(o.ph)return;const it=document.createElement('div');it.className='it';it.textContent=o.t;it.dataset.v=o.v;it.onclick=e=>{e.stopPropagation();setVal(o.v);close();};list.appendChild(it);});
+    function render(){const cur=opts.find(o=>o.v===sel.value)||opts[0];txt.textContent=cur.t;txt.classList.toggle('ph',!!cur.ph);list.querySelectorAll('.it').forEach(it=>it.classList.toggle('sel',it.dataset.v===sel.value));clr.style.visibility=opts.some(o=>o.ph)&&sel.value!==''?'visible':'hidden';}
+    function setVal(v){sel.value=v;render();sel.dispatchEvent(new Event('change',{bubbles:true}));}
+    function close(){box.classList.remove('open');}
+    box.onclick=()=>{const o=box.classList.contains('open');document.querySelectorAll('.combo.open').forEach(c=>c.classList.remove('open'));if(!o)box.classList.add('open');};
+    clr.onclick=e=>{e.stopPropagation();setVal(opts.find(o=>o.ph)?'':opts[0].v);close();};
+    sel.style.display='none';sel.insertAdjacentElement('afterend',box);render();sel.addEventListener('change',render);
+  }
+  document.querySelectorAll('.search select').forEach(makeCombo);
+  document.addEventListener('click',e=>{if(!e.target.closest('.combo'))document.querySelectorAll('.combo.open').forEach(c=>c.classList.remove('open'));});
+
+  document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>{
+    document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(x=>x.classList.remove('active'));
+    t.classList.add('active');$('#p-'+t.dataset.tab).classList.add('active');
+  }));
+
+  // ---- 解析申報表（SheetJS 讀 xls／xlsx）----
+  const norm=s=>String(s==null?'':s).replace(/\s/g,'');
+  function parseSheet(name,rows){
+    const r={file:name,kind:'',ym:'',batch:'',key:'',expect:null,taxpayer:'',lines:[],errors:[]};
+    const title=norm(rows[0]&&rows[0][0]);
+    if(title.includes('进货明细'))r.kind='进货';else if(title.includes('出口明细'))r.kind='出口';else{r.errors.push('不是出口退稅申報表（第一列不是「进货明细申报表」或「出口明细申报表」）');return r;}
+    for(const row of rows.slice(0,6)){for(const c of row||[]){const s=norm(c);let m;
+      if((m=s.match(/申报年月[:：](\d{4})年(\d{1,2})月/)))r.ym=m[1]+m[2].padStart(2,'0');
+      if((m=s.match(/申报批次[:：](\d+)/)))r.batch=m[1].padStart(3,'0');
+      if((m=s.match(/^申报退税额[:：]([\d,\.]+)/)))r.expect=num(m[1]);
+      if((m=s.match(/^纳税人名称[:：](.+)$/)))r.taxpayer=m[1];}}
+    if(!r.ym||!r.batch)r.errors.push('表頭缺申報年月或申報批次');
+    r.key=r.ym+r.batch;
+    const hi=rows.findIndex(row=>(row||[]).some(c=>norm(c)==='关联号'));
+    if(hi<0){r.errors.push('找不到含「关联号」的標題列');return r;}
+    const hdr=rows[hi].map(norm);const col=k=>hdr.findIndex(h=>h.startsWith(k));
+    const iRef=col('关联号'),iInv=col(r.kind==='进货'?'进货凭证号':'出口发票号'),iDate=col(r.kind==='进货'?'开票日期':'出口日期'),iName=col(r.kind==='进货'?'商品名称':'出口商品名称'),iBase=col(r.kind==='进货'?'计税金额':'美元离岸价'),iRate=col('退税率'),iAmt=col('可退税额'),iDecl=col('出口货物报关单号');
+    for(const row of rows.slice(hi+1)){if(!row)continue;const seq=norm(row[0]);if(!/^\d{6,}$/.test(seq))continue;const ref=norm(row[iRef]);if(!/^\d{10,}$/.test(ref))continue;
+      r.lines.push({seq,ref,inv:row[iInv]||'',decl:iDecl>=0?norm(row[iDecl]):'',date:row[iDate]||'',name:row[iName]||'',base:num(row[iBase]),rate:iRate>=0?num(row[iRate]):NaN,amt:iAmt>=0?num(row[iAmt]):NaN});}
+    if(!r.lines.length)r.errors.push('沒有讀到任何明細列');
+    if(r.kind==='进货'){const sum=r.lines.reduce((a,l)=>a+(isFinite(l.amt)?l.amt:0),0);if(r.expect==null)r.expect=sum;else if(Math.abs(sum-r.expect)>0.005)r.errors.push('表頭申報退稅額 '+fmt(r.expect)+' 與明細可退稅額加總 '+fmt(sum)+' 不一致');}
+    return r;
+  }
+  // ---- 申報表格式：依出口公司設定（正式版存在對照表 C_PM_TaxRefund_DeclFormat）----
+  const FORMAT={'NBCP-E':'NB','TJZYJ-E':'TJ','DJCP-E':'TJ'};
+  const FMTNAME={NB:'寧波稅務局',TJ:'天津稅務局'};
+  // 天津稅務局格式（原始档）：第 1 列就是欄名，之後全是明細；每列有申报年月、申报批次；沒有表頭申報退稅額與纳税人名称
+  const isRawLayout=rows=>(rows[0]||[]).some(c=>norm(c)==='关联号');
+  function parseRaw(name,rows){
+    const r={file:name,kind:'',ym:'',batch:'',key:'',expect:null,taxpayer:'',lines:[],errors:[]};
+    const hdr=(rows[0]||[]).map(norm);const col=k=>hdr.findIndex(h=>h.startsWith(k));
+    if(col('进货凭证号')>=0)r.kind='进货';else if(col('出口货物报关单号')>=0)r.kind='出口';else{r.errors.push('不是出口退稅申報表（第一列的欄名沒有「进货凭证号」或「出口货物报关单号」）');return r;}
+    const P=r.kind==='进货';
+    const iYm=col('申报年月'),iBt=col('申报批次'),iSeq=col('序号'),iRef=col('关联号'),iInv=col(P?'进货凭证号':'出口发票号'),iDate=col(P?'开票日期':'出口日期'),iName=col(P?'商品名称':'出口商品名称'),iBase=col(P?'计税金额':'美元离岸价'),iRate=col('退税率'),iAmt=col(P?'可退税额':'退税额'),iDecl=col('出口货物报关单号');
+    if(iYm<0||iBt<0){r.errors.push('缺「申报年月」或「申报批次」欄');return r;}
+    const keys=new Set();
+    for(const row of rows.slice(1)){if(!row)continue;const seq=norm(row[iSeq]),ref=norm(row[iRef]);if(!/^\d{8}$/.test(seq)||!/^\d{17}$/.test(ref))continue;
+      keys.add(norm(row[iYm])+'|'+norm(row[iBt]).padStart(3,'0'));
+      r.lines.push({seq,ref,inv:row[iInv]||'',decl:iDecl>=0?norm(row[iDecl]):'',date:row[iDate]||'',name:row[iName]||'',base:num(row[iBase]),rate:iRate>=0?num(row[iRate]):NaN,amt:P?num(row[iAmt]):NaN,exAmt:P?NaN:num(row[iAmt])});}
+    if(keys.size>1)r.errors.push('一個檔裡有 '+keys.size+' 組申報年月與批次（雛型只示範一檔一批）');
+    const k=[...keys][0]||'';[r.ym,r.batch]=k?k.split('|'):['',''];
+    if(!/^\d{6}$/.test(r.ym)||!r.batch)r.errors.push('讀不到申報年月或申報批次');
+    r.key=r.ym+r.batch;
+    if(!r.lines.length)r.errors.push('沒有讀到任何明細列');
+    r.expect=r2(r.lines.reduce((a,l)=>a+((P?l.amt:l.exAmt)||0),0)); // 沒有表頭金額，用明細加總
+    return r;
+  }
+  function parseByCompany(name,rows,co){
+    const fmt=FORMAT[co];
+    if(!fmt)return {file:name,kind:'',key:'',expect:null,lines:[],errors:[co+' 還沒設定申報表格式']};
+    const raw=isRawLayout(rows),fileFmt=raw?'TJ':'NB';
+    if(fileFmt!==fmt)return {file:name,kind:'',key:'',expect:null,lines:[],errors:[co+' 設定的是'+FMTNAME[fmt]+'格式，這個檔看起來是'+FMTNAME[fileFmt]+'格式']};
+    return raw?parseRaw(name,rows):parseSheet(name,rows);
+  }
+  function readFiles(files){
+    return Promise.all([...files].map(f=>new Promise(res=>{const fr=new FileReader();fr.onload=()=>{try{const wb=XLSX.read(new Uint8Array(fr.result),{type:'array'});const ws=wb.Sheets[wb.SheetNames[0]];const rows=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:null});res(parseByCompany(f.name,rows,selCo()));}catch(e){res({file:f.name,kind:'',key:'',expect:null,lines:[],errors:['讀檔失敗：'+e.message]});}};fr.onerror=()=>res({file:f.name,kind:'',key:'',expect:null,lines:[],errors:['讀檔失敗']});fr.readAsArrayBuffer(f);})));
+  }
+  // 同一批次的進貨表與出口表合併成一列
+  function mergeByBatch(parsed){
+    const map=new Map();
+    parsed.forEach(p=>{const k=p.key||p.file;if(!map.has(k))map.set(k,{key:p.key,files:[],purchase:null,export_:null,expect:null,taxpayer:'',errors:[],actual:null,date:today()});
+      const b=map.get(k);b.files.push(p.file);p.errors.forEach(e=>b.errors.push(p.file+'：'+e));if(p.taxpayer&&!b.taxpayer)b.taxpayer=p.taxpayer;
+      if(p.kind==='进货')b.purchase=p;else if(p.kind==='出口')b.export_=p;
+      if(p.expect!=null){if(b.expect==null)b.expect=p.expect;else if(Math.abs(b.expect-p.expect)>0.005)b.errors.push(p.file+'：申報退稅額與同批次另一張表不同');}});
+    return [...map.values()].map(b=>{b.file=b.files.join('＋');b.lines=b.purchase?b.purchase.lines:(b.export_?b.export_.lines:[]);b.count=b.lines.length;if(b.expect==null){b.expect=0;if(!b.errors.length)b.errors.push('沒有讀到申報退稅額');}
+      if(b.purchase&&b.export_){const ex=new Map();b.export_.lines.forEach(l=>{if(!ex.has(l.ref))ex.set(l.ref,l);});b.lines.forEach(l=>{const e=ex.get(l.ref);if(e){l.decl=e.decl;l.exdate=e.date;l.fob=e.base;}});}
+      if(b.purchase&&b.export_&&b.export_.lines.some(l=>isFinite(l.exAmt))){const ps=new Map();b.purchase.lines.forEach(l=>ps.set(l.ref,(ps.get(l.ref)||0)+(isFinite(l.amt)?l.amt:0)));const bad=b.export_.lines.filter(l=>isFinite(l.exAmt)&&Math.abs((ps.get(l.ref)||0)-l.exAmt)>0.005).length;if(bad)b.errors.push('出口明細有 '+bad+' 個关联号的退税额，與進貨明細的可退税额加總不同');}
+      return b;});
+  }
+
+  // ---- 申報表逐列明細（展開）----
+  // CAP# 關聯（示意）：報關單號前 18 碼 → CAP#；正式版由海關預錄單 CustomNO → BOL → PO_BOL.EXPORT_REFERENCE
+  const DECL2CAP={'223120260003907660':'CA38-301','223120260003909121':'CA38-302','224920260000121550':'HCH38-288'};
+  const CAPS={'NBCP-E':['CA38-301','CA38-302','HCH38-288','GA38-205','IL38-230','CA38-245'],'TJZYJ-E':['TJ38-101','TJ38-102','TX38-077'],'DJCP-E':[]};
+  const capOf=d=>DECL2CAP[String(d||'').slice(0,18)]||'';
+  const capValid=(v,co)=>(CAPS[co]||[]).includes(v);
+  const f2=n=>isFinite(n)?n.toLocaleString('zh-TW',{minimumFractionDigits:2,maximumFractionDigits:2}):'';
+  function lineAct(l){return isFinite(l.act)?l.act:(isFinite(l.amt)?l.amt:0);}
+  function detailHtml(b,bi){
+    const hasEx=!!(b.purchase&&b.export_);const lim=2000;const ed=bi!=null;const P=!!b.purchase;
+    // 欄位順序：序号、关联号、凭证号、出口报关单号、CAP#、金額欄（计税金额～差異）、出口日期、美元离岸价、开票日期、商品名称
+    let h='<table class="sub"><thead><tr><th>序号</th><th>关联号</th><th>'+(P?'进货凭证号':'出口发票号')+'</th>'
+      +(hasEx?'<th>出口报关单号</th><th>CAP#</th>':'')
+      +(P?'<th class="r">计税金额(¥)</th><th class="r">退税率%</th><th class="r">可退税额(¥)</th><th class="r">實際退稅金額(¥)</th><th class="r">差異(¥)</th>':'')
+      +(hasEx?'<th>出口日期</th><th class="r">美元离岸价(US$)</th>':'')
+      +'<th>'+(P?'开票日期':'出口日期')+'</th><th>商品名称</th>'
+      +(P?'':'<th class="r">美元离岸价(US$)</th>')
+      +'</tr></thead><tbody>';
+    b.lines.slice(0,lim).forEach((l,li)=>{
+      let capTd='';
+      if(hasEx){const auto=capOf(l.decl);
+        if(auto)capTd='<td>'+auto+'</td>';
+        else if(ed){const bc=!l.cap?'':(l.capErr?'#c0392b':'#3ba63b');capTd='<td><input class="dt lcap" data-b="'+bi+'" data-l="'+li+'" data-d="'+String(l.decl||'').slice(0,18)+'" value="'+(l.cap||'')+'" placeholder="找不到，請輸入" title="'+(!l.cap?'':(l.capErr?'CAP# 不存在，或不屬於所選 Company 的出口公司':'檢查通過'))+'" style="width:120px;'+(bc?'border-color:'+bc:'')+'"></td>';}
+        else capTd='<td>'+(l.cap||'<i style="color:#c0392b">未對應</i>')+'</td>';}
+      const act=lineAct(l);const d=isFinite(l.amt)?act-l.amt:NaN;const over=isFinite(d)&&Math.abs(d)>tol();
+      h+='<tr'+(over?' class="over"':'')+'><td>'+l.seq+'</td><td>'+l.ref+'</td><td>'+l.inv+'</td>'
+        +(hasEx?'<td>'+(l.decl||'')+'</td>'+capTd:'')
+        +(P?'<td class="r">'+f2(l.base)+'</td><td class="r">'+(isFinite(l.rate)?l.rate:'')+'</td><td class="r">'+f2(l.amt)+'</td><td class="r">'+(ed?'<input class="amt lact" data-b="'+bi+'" data-l="'+li+'" value="'+r2(act)+'" inputmode="decimal" style="width:110px">':f2(act))+'</td><td class="r ldiff '+(isFinite(d)?diffCls(d):'')+'">'+(isFinite(d)?fmt(d):'')+'</td>':'')
+        +(hasEx?'<td>'+(l.exdate||'')+'</td><td class="r">'+f2(l.fob)+'</td>':'')
+        +'<td>'+l.date+'</td><td>'+l.name+'</td>'
+        +(P?'':'<td class="r">'+f2(l.base)+'</td>')
+        +'</tr>';});
+    h+='</tbody></table>';if(b.lines.length>lim)h+='<div style="color:#777;padding:4px 0">只顯示前 '+lim+' 筆，共 '+b.lines.length+' 筆。</div>';
+    return h;
+  }
+  function toggleDetail(a,b,cols,bi){
+    const tr=a.closest('tr');const next=tr.nextElementSibling;
+    if(next&&next.classList.contains('detail')){next.remove();return;}
+    const d=document.createElement('tr');d.className='detail';d.innerHTML='<td colspan="'+cols+'"><div class="subwrap">'+detailHtml(b,bi)+'</div></td>';tr.insertAdjacentElement('afterend',d);
+  }
+
+  // ---- 退稅單（BOL 層）資料：示意資料 + 上傳建立 ----
+  // rec: {co, bol, bl, ym, factories, factory, rate, expect, expectDate, batch, declDate, actualDate, actual, src}
+  const recs=[];
+  function rng(seed){let a=seed>>>0;return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+  const expectDate=bl=>addDays(bl,60+3+90); // 示意：B/L Date + 付款條件 60 天 + 3 + 90
+  // 2026SUM：申報年月 → 申報日、退稅日、退稅額（人民幣）、出口額（美元）
+  const SUM2026=[
+    ['202601','2026-02-12','2026-02-14',1557128.14,1712699.36],
+    ['202602','2026-03-12','2026-03-13',1634200.46,1792319.36],
+    ['202603','2026-04-16','2026-04-22',5399719.64,5951326.22],
+    ['202604','2026-05-18','2026-05-20',5364672.98,5936665.21],
+    ['202605','2026-06-11','2026-06-15',4236320.18,4721310.33],
+    ['202606','2026-07-14','2026-07-21',7373970.44,8271585.69],
+    ['202607','2026-08-14','2026-08-18',8110533.68,9140247.45],
+    ['202608','2026-09-11','2026-09-15',5415783.15,6108990.11],
+    ['202609','2026-10-23','2026-10-27',5412856.22,6111831.68],
+  ];
+  // 差異示意（取大胖子表 2015-2024 看到的量級）：批次 → [哪一張 BOL(索引), 差額]
+  const DIFFS={'202603':[1,-63.20],'202606':[0,12.50],'202608':[2,-1220.83]};
+  function ymAdd(ym,n){let y=+ym.slice(0,4),m=+ym.slice(4)+n;while(m<1){m+=12;y--;}while(m>12){m-=12;y++;}return y+pad(m);}
+  // 示意 CAP#：前綴 + 季別（西元年 − 1988，2026 → 38）+ '-' + 3 碼流水號，例如 CA38-235
+  function mkCap(co,ym,n){const P=co==='NBCP-E'?['CA','HCH','GA','IL']:['TJ','TX'];return P[n%P.length]+(+ym.slice(0,4)-1988)+'-'+String(100+n).padStart(3,'0');}
+  function seedCompany(co,scale,seedBase,withOpen,maxBatches){
+    const R=rng(seedBase);let seq=1;
+    const mk=(ym,amt,usd,batch,declDate,actualDate,actualAdj)=>{
+      const day=1+Math.floor(R()*27);const bl=ym.slice(0,4)+'-'+ym.slice(4)+'-'+pad(day);
+      const factories=1+Math.floor(R()*3);const factory=r2(amt/0.13*1.13);
+      const rec={co,bol:mkCap(co,ym,seq++),bl,ym,factories,factory,rate:13,expect:r2(amt),usd:r2(usd),expectDate:expectDate(bl),batch,declDate,actualDate,actual:actualDate?r2(amt+(actualAdj||0)):null,src:null};
+      recs.push(rec);return rec;};
+    SUM2026.slice(0,maxBatches||SUM2026.length).forEach(([ym,decl,paid,amt,usd],bi)=>{
+      const key=ym+'001';const n=5+Math.floor(R()*5);const w=[];for(let i=0;i<n;i++)w.push(0.4+R());const tw=w.reduce((a,b)=>a+b,0);
+      let left=amt*scale,leftU=usd*scale;
+      for(let i=0;i<n;i++){
+        // 出口月份：多數在申報前一個月，少數前兩、三個月（同一批次跨多個出口月份）
+        const back=R()<0.65?1:(R()<0.7?2:3);const exYm=ymAdd(ym,-back);
+        const a=i===n-1?left:r2(amt*scale*w[i]/tw);const u=i===n-1?leftU:r2(usd*scale*w[i]/tw);left=r2(left-a);leftU=r2(leftU-u);
+        const d=DIFFS[ym]&&DIFFS[ym][0]===i?DIFFS[ym][1]:0;
+        mk(exYm,a,u,key,decl,paid,d);
+      }});
+    if(withOpen){
+      // 已申報待退：202610 批次（示意）2026-11-06 申報，尚未入帳
+      [['202609',412350.5,465000],['202609',98760.25,110000],['202610',655120.8,735000],['202610',120330.1,135000]].forEach(([ym,a,u],k)=>{const r=mk(ym,a,u,null,null,null,0);r.pendingKey='202610001';if(co==='NBCP-E')r.bol=['CA38-301','CA38-302','HCH38-288','GA38-205'][k];}); // 上傳時才會對到 202610001 批次（使用者收到退稅款後才上傳）
+      // 未申報：9～11 月已出口、發票未收齊；另一張 5 月的 BOL 至今未申報（示意「延遲」底色）
+      [['202605',76420.5,86000],['202609',233400,262000],['202610',512880.4,580000],['202610',88800,99000],['202611',301200,340000],['202611',152000,170000]].forEach(([ym,a,u])=>mk(ym,a,u,null,null,null,0));
+      // 2025 年尾兩張，已退（讓 2025 年度有資料）
+      [['202511',210500,236000],['202512',188700,212000]].forEach(([ym,a,u])=>mk(ym,a,u,'202601001','2026-02-12','2026-02-14',0));
+    }
+  }
+  seedCompany('NBCP-E',1,20261109,true);
+  {const r=recs.find(x=>x.co==='NBCP-E'&&x.batch==='202608001'&&x.actualDate&&x.actual-x.expect<-1000);if(r){r.supp=[{date:addDays(r.actualDate,40),amt:1000,note:'稅局要求補件，補件後補退（示意）',by:'Ellyn',cancel:null}];r.actual=r2(r.actual+1000);}}
+  seedCompany('TJZYJ-E',0.18,20261110,false,6); // TJZYJ-E 示意只到 202606 批次：上傳 202609 申報表會走「依報關單號新建」路徑
+
+  // ---- 上傳的批次確認入帳 → 寫進退稅單 ----
+  function applyBatch(b,co){
+    // 每一列依 CAP#（系統關聯到的，或使用者輸入的）歸到 BOL；BOL 的實際退稅額＝它名下各列實際退稅金額加總，差異跟著那幾列走
+    const key=b.key;const groups=new Map();
+    b.lines.forEach(l=>{const d18=String(l.decl||'').slice(0,18);const cap=capOf(l.decl)||(l.cap&&!l.capErr?l.cap:'')||(d18?'報關單 '+d18:'(無報關單號)');
+      if(!groups.has(cap))groups.set(cap,{cap,decl:d18,amt:0,act:0,fob:0,ex:null,lines:[]});const g=groups.get(cap);
+      g.amt+=isFinite(l.amt)?l.amt:0;g.act+=lineAct(l);g.fob+=isFinite(l.fob)?l.fob:0;if(!g.ex&&l.exdate)g.ex=String(l.exdate).slice(0,10);g.lines.push(l);});
+    let upd=0,nw=0;
+    groups.forEach(g=>{
+      const src={purchase:b.purchase,export_:b.export_,lines:g.lines};
+      const rec=recs.find(r=>r.co===co&&r.bol===g.cap&&(!r.batch||r.batch===key));
+      if(rec){rec.batch=key;rec.declDate=b.declDate||rec.declDate||'';rec.actual=r2(g.act);rec.actualDate=b.date;rec.src=src;upd++;return;}
+      // 系統裡沒有這張 BOL：依出口日期建一列（示意）
+      const ex=g.ex&&/^\d{4}-\d{2}-\d{2}$/.test(g.ex)?g.ex:null;const ym=ex?ex.slice(0,4)+ex.slice(5,7):key.slice(0,6);const bl=ex||(ym.slice(0,4)+'-'+ym.slice(4)+'-15');
+      recs.push({co,bol:g.cap,bl,ym,factories:1,factory:r2(g.amt/0.13*1.13),rate:13,expect:r2(g.amt),usd:r2(g.fob),expectDate:expectDate(bl),batch:key,declDate:b.declDate||'',actualDate:b.date,actual:r2(g.act),src});nw++;});
+    return {upd,nw};
+  }
+
+  // ---- 狀態與彙總 ----
+  const stOf=r=>{const t=tol();if(r.actualDate)return Math.abs(r.actual-r.expect)>t?'over':'ok';return r.batch?'wait':'none';};
+  const isLate=r=>!r.actualDate&&r.expectDate<today();
+  const STN={ok:'已退',over:'已退（有差異）',wait:'已申報待退',none:'未申報'};
+  function monthRows(co,y1,y2){
+    const m=new Map();
+    recs.filter(r=>r.co===co&&r.ym.slice(0,4)>=y1&&r.ym.slice(0,4)<=y2).forEach(r=>{if(!m.has(r.ym))m.set(r.ym,{ym:r.ym,recs:[]});m.get(r.ym).recs.push(r);});
+    return [...m.values()].sort((a,b)=>a.ym<b.ym?-1:1).map(g=>{
+      const rs=g.recs;const t=tol();
+      const s={ym:g.ym,recs:rs,n:rs.length,paidN:rs.filter(r=>r.actualDate).length,usd:0,expect:0,declared:0,refunded:0,unrefunded:0,diff:0,batches:new Set(),lastDecl:'',lastPaid:'',late:false,cnt:{ok:0,over:0,wait:0,none:0}};
+      rs.forEach(r=>{s.usd+=r.usd;s.expect+=r.expect;if(r.batch){s.declared+=r.expect;s.batches.add(r.batch);if((r.declDate||'')>s.lastDecl)s.lastDecl=r.declDate;}
+        if(r.actualDate){s.refunded+=r.actual;s.diff+=r.actual-r.expect;if(r.actualDate>s.lastPaid)s.lastPaid=r.actualDate;}else s.unrefunded+=r.expect; // 未退稅額＝尚未入帳 BOL 的應退合計（已入帳的短少進「差異」，同大胖子表）
+        if(isLate(r))s.late=true;s.cnt[stOf(r)]++;});
+      s.unrefunded=r2(s.unrefunded);s.over=Math.abs(s.diff)>t;s.open=s.cnt.wait+s.cnt.none>0||s.over;
+      return s;});
+  }
+  function declRows(s){
+    const m=new Map();
+    s.recs.forEach(r=>{const k=r.batch||'__none';if(!m.has(k))m.set(k,{batch:r.batch,declDate:r.declDate||'',recs:[]});m.get(k).recs.push(r);});
+    const sk=d=>d.declDate||(d.batch.slice(0,4)+'-'+d.batch.slice(4,6)+'-99');const rows=[...m.values()].sort((a,b)=>!a.batch?1:!b.batch?-1:sk(a)<sk(b)?-1:1);
+    rows.forEach((d,i)=>{d.seq=d.batch?i+1:null;d.expect=d.recs.reduce((a,r)=>a+r.expect,0);const paid=d.recs.filter(r=>r.actualDate);d.actual=paid.length?paid.reduce((a,r)=>a+r.actual,0):null;d.actualDate=paid.length?paid.map(r=>r.actualDate).sort().pop():'';d.diff=d.actual==null?null:d.actual-d.expect;d.late=d.recs.some(isLate);d.over=d.diff!=null&&Math.abs(d.diff)>tol();});
+    return rows;
+  }
+  function chips(cnt){let h='';if(cnt.none)h+='<span class="status-chip none">未申報 '+cnt.none+'</span>';if(cnt.wait)h+='<span class="status-chip wait">已申報待退 '+cnt.wait+'</span>';if(cnt.ok)h+='<span class="status-chip ok">已退 '+cnt.ok+'</span>';if(cnt.over)h+='<span class="status-chip warn">有差異 '+cnt.over+'</span>';return h;}
+  const ymText=ym=>ym.slice(0,4)+'/'+ym.slice(4);
+
+  // ---- 第一層：出口月份 ----
+  let lastQuery=null;const expanded=new Set();
+  function renderMain(){
+    const tb=$('#main-body');tb.innerHTML='';
+    const q=lastQuery;if(!q){$('#main-empty').style.height='300px';$('#nodata').textContent='請先選擇 Company 再按 GO';$('#pages').textContent=0;$('#year-sum').textContent='';return;}
+    let rows=monthRows(q.co,q.y1,q.y2);if($('#f-unref').checked)rows=rows.filter(s=>Math.abs(s.unrefunded)>=0.005);if($('#f-diff').checked)rows=rows.filter(s=>Math.abs(s.diff)>=0.005);const yt=q.y1===q.y2?q.y1:q.y1+'～'+q.y2;
+    const T={n:0,paidN:0,usd:0,expect:0,declared:0,refunded:0,unrefunded:0,diff:0,cnt:{ok:0,over:0,wait:0,none:0}};
+    rows.forEach(s=>{T.n+=s.n;T.paidN+=s.paidN;T.usd+=s.usd;T.expect+=s.expect;T.declared+=s.declared;T.refunded+=s.refunded;T.unrefunded+=s.unrefunded;T.diff+=s.diff;for(const k in s.cnt)T.cnt[k]+=s.cnt[k];
+      const tr=document.createElement('tr');if(s.late)tr.classList.add('late');if(s.over)tr.classList.add('over');tr.dataset.ym=s.ym;
+      const open=expanded.has(s.ym);
+      tr.innerHTML='<td class="c">'+(s.batches.size?'<span class="exp" data-ym="'+s.ym+'">'+(open?'▾':'▸')+'</span>':'')+'</td><td class="c"><b>'+ymText(s.ym)+'</b></td><td class="c"><a class="cnt" data-ym="'+s.ym+'">'+s.n+'</a></td><td class="c">'+s.paidN+'</td><td class="r">'+fmtU(s.usd)+'</td><td class="r">'+fmt(s.expect)+'</td><td class="r">'+fmt(s.declared)+'</td><td class="r">'+fmt(s.refunded)+'</td><td class="r">'+fmt(s.unrefunded)+'</td><td class="r '+diffCls(s.diff)+'">'+fmt(s.diff)+'</td><td class="c">'+s.batches.size+'</td><td>'+s.lastDecl+'</td><td>'+s.lastPaid+'</td>';
+      tb.appendChild(tr);if(open&&s.batches.size)tb.appendChild(declTr(s));});
+    if(rows.length){const tr=document.createElement('tr');tr.className='total';tr.innerHTML='<td></td><td class="c">'+yt+' 合計</td><td class="c">'+T.n+'</td><td class="c">'+T.paidN+'</td><td class="r">'+fmtU(T.usd)+'</td><td class="r">'+fmt(T.expect)+'</td><td class="r">'+fmt(T.declared)+'</td><td class="r">'+fmt(T.refunded)+'</td><td class="r">'+fmt(T.unrefunded)+'</td><td class="r '+diffCls(T.diff)+'">'+fmt(T.diff)+'</td><td></td><td></td><td></td>';tb.appendChild(tr);}
+    $('#main-empty').style.height=rows.length?'0':'300px';$('#nodata').textContent=rows.length?'':'沒有任何資料';$('#pages').textContent=rows.length?1:0;
+    $('#year-sum').textContent=rows.length?q.co+' '+yt+'：應退 '+fmt(T.expect)+'　已退 '+fmt(T.refunded)+'　未退 '+fmt(T.unrefunded)+'　差異 '+fmt(T.diff):'';
+  }
+  // ---- 第二層：該月各次申報 ----
+  function declTr(s){
+    const rows=declRows(s);
+    let h='<table class="sub"><thead><tr><th style="width:90px">申報日</th><th style="width:80px">申報年月</th><th style="width:70px">申報批次</th><th class="r" style="width:120px">已申報金額(¥)</th><th style="width:90px">實際退稅日</th><th class="r" style="width:120px">實際退稅額(¥)</th><th class="r" style="width:100px">差異(¥)</th><th style="width:60px">BOL 數</th></tr></thead><tbody>';
+    rows.filter(d=>d.batch).forEach(d=>{const cls=(d.late?'late ':'')+(d.over?'over ':'')+(d.batch?'':'undecl');const cnt={ok:0,over:0,wait:0,none:0};d.recs.forEach(r=>cnt[stOf(r)]++);
+      h+='<tr class="'+cls+'"><td>'+(d.declDate||(d.batch?'<i style="color:#999">（待填）</i>':''))+'</td><td class="c">'+bYm(d.batch)+'</td><td class="c">'+bNo(d.batch)+'</td><td class="r">'+fmt(d.expect)+'</td><td>'+d.actualDate+'</td><td class="r">'+(d.actual==null?'':fmt(d.actual))+'</td><td class="r '+(d.diff==null?'':diffCls(d.diff))+'">'+(d.diff==null?'':fmt(d.diff))+'</td><td class="c"><a class="cnt" data-ym="'+s.ym+'" data-b="'+(d.batch||'__none')+'">'+d.recs.length+'</a></td></tr>';});
+    h+='</tbody></table>';
+    const tr=document.createElement('tr');tr.className='detail';tr.innerHTML='<td colspan="13">'+h+'</td>';return tr;
+  }
+  $('#main').addEventListener('click',e=>{
+    const x=e.target.closest('.exp');if(x){const ym=x.dataset.ym;if(expanded.has(ym))expanded.delete(ym);else expanded.add(ym);renderMain();return;}
+    const a=e.target.closest('a.cnt');if(a){openBOL(a.dataset.ym,a.dataset.b||null);}
+  });
+  // ---- 第三層：BOL 明細視窗 ----
+  let bolList=[];
+  let lastBOL=null;
+  function openBOL(ym,batch){
+    lastBOL=[ym,batch];
+    const q=lastQuery;bolList=recs.filter(r=>r.co===q.co&&r.ym===ym&&(!batch||(batch==='__none'?!r.batch:r.batch===batch))).sort((a,b)=>a.bl<b.bl?-1:1);
+    $('#win-b-title').textContent='BOL 明細 — '+q.co+'　出口月份 '+ymText(ym)+(batch?(batch==='__none'?'　尚未申報':'　申報年月 '+bYm(batch)+'　申報批次 '+bNo(batch)):'');
+    const e=bolList.reduce((a,r)=>a+r.expect,0),paid=bolList.filter(r=>r.actualDate),act=paid.reduce((a,r)=>a+r.actual,0),dsum=paid.reduce((a,r)=>a+r.actual-r.expect,0);
+    $('#win-b-meta').innerHTML='<span>BOL：<b>'+bolList.length+'</b> 張</span><span>應退稅額：<b>'+fmt(e)+'</b></span><span>已退稅額：<b>'+fmt(act)+'</b></span><span>差異：<b class="'+diffCls(dsum)+'">'+fmt(dsum)+'</b></span>';
+    const tb=$('#bgrid-body');tb.innerHTML='';
+    bolList.forEach((r,i)=>{const st=stOf(r);const tr=document.createElement('tr');if(isLate(r))tr.classList.add('late');if(st==='over')tr.classList.add('over');
+      const d=r.actualDate?r.actual-r.expect:null;
+      tr.innerHTML='<td class="c">'+(i+1)+'</td><td><a class="cnt" style="font-weight:normal">'+r.bol+'</a>'+(r.src&&r.src.lines?' <a class="cnt" data-i="'+i+'" title="申報表逐列資料">明細</a>':'')+'</td><td>'+r.bl+'</td><td class="c">'+r.factories+'</td><td class="r">'+fmt(r.factory)+'</td><td class="r">'+r.rate+'%</td><td class="r">'+fmt(r.expect)+'</td><td>'+r.expectDate+'</td><td class="c">'+bYm(r.batch)+'</td><td class="c">'+bNo(r.batch)+'</td><td>'+(r.declDate||'')+'</td><td>'+(r.actualDate||'')+'</td><td class="r">'+(r.actualDate?fmt(r.actual):'')+'</td><td class="r">'+(r.actualDate?'<a class="cnt" data-s="'+i+'" title="登錄或查看補款">'+(suppSum(r)?fmt(suppSum(r)):'補登')+'</a>':'')+'</td><td class="r '+(d==null?'':diffCls(d))+'">'+(d==null?'':fmt(d))+'</td>';
+      tb.appendChild(tr);});
+    $('#mask').classList.add('show');$('#win-b').classList.add('show');
+  }
+  $('#bgrid').addEventListener('click',e=>{const a=e.target.closest('a.cnt[data-i]');if(a){const r=bolList[+a.dataset.i];toggleDetail(a,{purchase:r.src.purchase,export_:r.src.export_,lines:r.src.lines},15);return;}const sa=e.target.closest('a.cnt[data-s]');if(sa)openSupp(bolList[+sa.dataset.s]);});
+  const closeB=()=>{$('#mask').classList.remove('show');$('#win-b').classList.remove('show');};
+  $('#win-b-x').onclick=$('#win-b-close').onclick=closeB;
+
+  // ---- 補款（少收後稅局補退）----
+  // r.supp: [{date, amt, note, by, cancel:{on, reason}|null}]；r.actual 一律 = 批次入帳金額 + 有效補款合計
+  const suppSum=r=>r2((r.supp||[]).filter(x=>!x.cancel).reduce((a,x)=>a+x.amt,0));
+  let suppRec=null;
+  function openSupp(r){
+    suppRec=r;r.supp=r.supp||[];
+    $('#win-s-title').textContent='補款 — CAP# '+r.bol+'（申報年月 '+bYm(r.batch)+'　申報批次 '+bNo(r.batch)+'）';
+    const ss=suppSum(r),base=r2(r.actual-ss),d=r.actual-r.expect;
+    $('#win-s-meta').innerHTML='<span>應退稅額：<b>'+fmt(r.expect)+'</b></span><span>批次入帳 '+r.actualDate+'：<b>'+fmt(base)+'</b></span><span>補款合計：<b>'+fmt(ss)+'</b></span><span>實際退稅額：<b>'+fmt(r.actual)+'</b></span><span>差異：<b class="'+diffCls(d)+'">'+fmt(d)+'</b></span>';
+    const tb=$('#sgrid-body');tb.innerHTML='';
+    if(!r.supp.length)tb.innerHTML='<tr><td colspan="6" class="c" style="color:#888">還沒有補款</td></tr>';
+    r.supp.forEach((x,i)=>{const tr=document.createElement('tr');if(x.cancel)tr.style.color='#999';
+      tr.innerHTML='<td class="c">'+(i+1)+'</td><td>'+x.date+'</td><td class="r">'+(x.cancel?'<s>'+fmt(x.amt)+'</s>':fmt(x.amt))+'</td><td>'+x.note+'</td><td>'+x.by+'</td><td>'+(x.cancel?'已取消：'+x.cancel.reason:'有效　<a class="cnt" data-c="'+i+'">取消</a>')+'</td>';
+      tb.appendChild(tr);});
+    $('#s-date').value='';$('#s-amt').value='';$('#s-note').value='';
+    $('#win-s').classList.add('show');
+  }
+  function afterSupp(){openSupp(suppRec);if(lastBOL)openBOL(lastBOL[0],lastBOL[1]);renderMain();}
+  $('#s-add').onclick=()=>{
+    const r=suppRec;const dt=$('#s-date').value.trim(),amt=num($('#s-amt').value),note=$('#s-note').value.trim();
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(dt)){alertToast('請填補款日（yyyy-mm-dd）');return;}
+    if(dt<=r.actualDate){alertToast('補款日要在批次入帳日 '+r.actualDate+' 以後');return;}
+    if(dt>today()){alertToast('補款日不能晚於今天（'+today()+'）');return;}
+    if(!(amt>0)){alertToast('補款金額要大於 0');return;}
+    if(!note){alertToast('請填說明（例如稅局補件的文號或原因）');return;}
+    r.supp.push({date:dt,amt:r2(amt),note,by:'Ellyn',cancel:null});r.actual=r2(r.actual+amt);
+    afterSupp();alertToast('已新增補款 '+fmt(amt)+'：實際退稅額 '+fmt(r.actual)+'、差異 '+fmt(r.actual-r.expect)+'（雛型，未寫入資料庫）');};
+  $('#sgrid').addEventListener('click',e=>{
+    const c=e.target.closest('a.cnt[data-c]');
+    if(c){const td=c.closest('td');td.innerHTML='原因 <input type="text" class="c-reason" style="width:80px"> <a class="cnt" data-ok="'+c.dataset.c+'">確定</a>';td.querySelector('input').focus();return;}
+    const ok=e.target.closest('a.cnt[data-ok]');
+    if(ok){const x=suppRec.supp[+ok.dataset.ok];const reason=ok.parentNode.querySelector('input').value.trim();if(!reason){alertToast('取消補款要填原因');return;}
+      x.cancel={on:today(),reason};suppRec.actual=r2(suppRec.actual-x.amt);afterSupp();alertToast('已取消補款 '+fmt(x.amt)+'（正式版只有 Tax Refund Manager 能取消）');}
+  });
+  const closeS=()=>{$('#win-s').classList.remove('show');};
+  $('#win-s-x').onclick=$('#win-s-close').onclick=closeS;
+
+  // ---- 匯入對話框 ----
+  let pending=[];
+  const selCo=()=>$('#q-co').value;
+  function needCo(){if(!selCo()){alertToast('請先選擇 Company（退稅依出口公司分別處理）');return false;}return true;}
+  function openDialog(batches){
+    pending=batches;pending.forEach(b=>{b.company=selCo();});
+    const tb=$('#dlg-body');tb.innerHTML='';
+    batches.forEach((b,i)=>{const tr=document.createElement('tr');
+      tr.innerHTML='<td class="c">'+(i+1)+'</td><td title="'+b.file+'">'+b.file+'</td>'+(b.key?'<td class="c">'+bYm(b.key)+'</td><td class="c">'+bNo(b.key)+'</td>':'<td colspan="2"><span class="diff-neg">（缺）</span></td>')+'<td class="r">'+fmt(b.expect)+'</td><td class="r" id="a-'+i+'"></td><td class="r" id="d-'+i+'"></td><td class="c"><a class="cnt" data-i="'+i+'">'+b.count+'</a></td><td><input type="text" class="dt dday" value="'+(b.declDate||'')+'" placeholder="yyyy-mm-dd" data-i="'+i+'"></td><td><input type="text" class="dt inday" value="'+b.date+'" data-i="'+i+'"></td>';
+      tb.appendChild(tr);});
+    const ul=$('#dlg-errors');ul.innerHTML='';const CITY={'NBCP-E':'宁波','TJZYJ-E':'天津','DJCP-E':'天津'};
+    if(FORMAT[selCo()]==='TJ'&&batches.some(b=>b.key)){const li=document.createElement('li');li.textContent='天津稅務局格式沒有纳税人名称，不做公司比對；寫錯公司的情況由 CAP# 檢查擋下。';ul.appendChild(li);}
+    batches.forEach(b=>{if(b.taxpayer){const li=document.createElement('li');const city=CITY[selCo()];const mis=city&&!b.taxpayer.includes(city);li.className=mis?'bad':'';li.textContent='申報年月 '+bYm(b.key)+' 申報批次 '+bNo(b.key)+' 檔案的納稅人：'+b.taxpayer+(mis?'　← 與所選 Company '+selCo()+' 看起來不是同一家出口公司（只標示，不擋）':'');ul.appendChild(li);}
+      b.errors.forEach(e=>{const li=document.createElement('li');li.className='bad';li.textContent=e;ul.appendChild(li);});});
+    $('#m-files').textContent=batches.reduce((a,b)=>a+b.files.length,0);$('#m-batches').textContent=batches.length;$('#tol-show').textContent=fmt(tol());
+    recalc();$('#mask').classList.add('show');$('#win').classList.add('show');const first=tb.querySelector('input.amt');if(first)first.focus();
+  }
+  function recalc(){let e=0,a=0;const t=tol();
+    pending.forEach((b,i)=>{b.actual=b.purchase?r2(b.lines.reduce((s,l)=>s+lineAct(l),0)):b.expect;e+=b.expect;a+=b.actual;
+      const ac=$('#a-'+i),cell=$('#d-'+i);if(!ac)return;ac.textContent=fmt(b.actual);const d=b.actual-b.expect;cell.textContent=fmt(d);cell.className='r '+diffCls(d);ac.closest('tr').classList.toggle('over',Math.abs(d)>t);});
+    $('#m-expect').textContent=fmt(e);$('#m-actual').textContent=fmt(a);$('#m-diff').textContent=fmt(a-e);$('#f-expect').textContent=fmt(e);$('#f-actual').textContent=fmt(a);$('#f-diff').textContent=fmt(a-e);}
+  $('#dlg').addEventListener('input',e=>{if(e.target.matches('input.lact')){const b=pending[+e.target.dataset.b],l=b.lines[+e.target.dataset.l];const v=num(e.target.value);l.act=isFinite(v)?v:NaN;const tr=e.target.closest('tr'),dc=tr.querySelector('.ldiff');const d=lineAct(l)-(isFinite(l.amt)?l.amt:0);dc.textContent=fmt(d);dc.className='r ldiff '+diffCls(d);tr.classList.toggle('over',Math.abs(d)>tol());recalc();return;}if(e.target.matches('input.inday')){pending[+e.target.dataset.i].date=e.target.value.trim();e.target.style.borderColor='';}if(e.target.matches('input.dday')){pending[+e.target.dataset.i].declDate=e.target.value.trim();e.target.style.borderColor='';}});
+  $('#dlg').addEventListener('click',e=>{const a=e.target.closest('a.cnt');if(a)toggleDetail(a,pending[+a.dataset.i],10,+a.dataset.i);});
+  $('#dlg').addEventListener('change',e=>{if(!e.target.matches('input.lcap'))return;const b=pending[+e.target.dataset.b];const v=e.target.value.trim().toUpperCase();const ok=!v||capValid(v,selCo());const dk=e.target.dataset.d;
+    b.lines.forEach(l=>{if(String(l.decl||'').slice(0,18)===dk){l.cap=v;l.capErr=!!v&&!ok;}});
+    document.querySelectorAll('#dlg input.lcap[data-d="'+dk+'"]').forEach(x=>{x.value=v;x.style.borderColor=!v?'':(ok?'#3ba63b':'#c0392b');x.title=!v?'':(ok?'檢查通過':'CAP# 不存在，或不屬於所選 Company 的出口公司');});
+    if(v&&!ok)alertToast('CAP# '+v+' 不存在，或不屬於所選 Company（'+selCo()+'）的出口公司');});
+  $('#tol').addEventListener('input',()=>{recalc();$('#tol-show').textContent=fmt(tol());renderMain();});
+  function closeDialog(){$('#mask').classList.remove('show');$('#win').classList.remove('show');}
+  $('#win-x').onclick=$('#win-cancel').onclick=closeDialog;
+  $('#win-ok').onclick=()=>{const okD=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||'');const noIn=pending.filter(b=>!okD(b.date));if(noIn.length){document.querySelectorAll('#dlg input.inday').forEach(x=>{if(!okD(x.value.trim()))x.style.borderColor='#c0392b';});alertToast('請填入帳日（yyyy-mm-dd），共 '+noIn.length+' 個批次未填');return;}const noDecl=pending.filter(b=>!/^\d{4}-\d{2}-\d{2}$/.test(b.declDate||''));if(noDecl.length){document.querySelectorAll('#dlg input.dday').forEach(x=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(x.value.trim()))x.style.borderColor='#c0392b';});alertToast('請填申報日（yyyy-mm-dd），共 '+noDecl.length+' 個批次未填');return;}const fut=pending.filter(b=>b.date>today()||(b.declDate||'')>today());if(fut.length){alertToast('申報日、入帳日不能晚於今天（'+today()+'），共 '+fut.length+' 個批次');return;}const noCap=pending.reduce((a,b)=>a+(b.purchase&&b.export_?b.lines.filter(l=>l.decl&&!capOf(l.decl)&&!l.cap).length:0),0);if(noCap){alertToast('還有 '+noCap+' 列 CAP# 對不到，請輸入');return;}if(pending.some(b=>b.lines.some(l=>l.capErr))){alertToast('有 CAP# 檢查沒通過，請修正後再確認入帳');return;}recalc();
+    const bad=pending.filter(b=>!b.key);if(bad.length){alertToast('有 '+bad.length+' 個批次讀不到申報年月／批次，請確認檔案');return;}
+    const co=selCo();let upd=0,nw=0;pending.forEach(b=>{const r=applyBatch(b,co);upd+=r.upd;nw+=r.nw;});
+    closeDialog();lastQuery=yq(co);
+    pending.forEach(b=>{b.lines.forEach(l=>{if(l.exdate){const ex=String(l.exdate).slice(0,10);if(/^\d{4}-\d{2}-\d{2}$/.test(ex))expanded.add(ex.slice(0,4)+ex.slice(5,7));}});if(!b.export_)expanded.add(b.key.slice(0,6));});
+    renderMain();alertToast('已登錄 '+pending.length+' 個批次的入帳：更新既有 BOL '+upd+' 張、系統裡沒有、依報關單新建 '+nw+' 張（雛型，未寫入資料庫）');};
+  function alertToast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),4000);}
+
+  $('#btn-upload').onclick=()=>{if(needCo())$('#file').click();};
+  $('#file').addEventListener('change',async e=>{if(!e.target.files.length)return;const parsed=await readFiles(e.target.files);e.target.value='';openDialog(mergeByBatch(parsed));});
+  function yq(co){let y1=$('#q-y1').value,y2=$('#q-y2').value;if(y1>y2){const x=y1;y1=y2;y2=x;}return {co,y1,y2};}
+  ['#f-unref','#f-diff'].forEach(id=>$(id).addEventListener('change',()=>renderMain()));
+  $('#btn-go').onclick=()=>{if(!needCo())return;lastQuery=yq(selCo());renderMain();};
+  const showFmt=()=>{const f=FORMAT[selCo()];$('#fmt-show').textContent=selCo()?('申報表格式：'+(f?FMTNAME[f]:'未設定')):'';};
+  $('#q-co').addEventListener('change',showFmt);
+  $('#q-co').addEventListener('change',()=>{if(lastQuery&&selCo()){lastQuery.co=selCo();renderMain();}});
+  ['#q-y1','#q-y2'].forEach(id=>$(id).addEventListener('change',()=>{if(lastQuery&&selCo()){lastQuery=yq(selCo());renderMain();}}));
+
+  // ---- 模擬上傳：202610 批次（已申報待退的那一批）的進貨＋出口明細表 ----
+  function mkLines(key,n,seed){const R=rng(seed);const names=['其他健身及康复器械','其他塑料制的铺地制品','其他健身及康复器械'];const out=[];const decls=['223120260003907660','223120260003909121','224920260000121550','020220260001020011'];const exd=['2026-09-18','2026-09-26','2026-10-09','2026-10-21'];
+    for(let i=1;i<=n;i++){const g=(i-1)%4;const base=r2(80000+R()*120000);out.push({seq:String(i).padStart(8,'0'),ref:key+String(i).padStart(8,'0'),inv:'2632200000'+String(2137040000+i*7),decl:decls[g]+String(1+(i%3)).padStart(3,'0'),date:'2026-'+(g<2?'09':'10')+'-'+pad(5+i),exdate:exd[g],name:names[i%3],base,rate:13,amt:r2(base*0.13),fob:r2(base/6.92)});}
+    return out;}
+  $('#btn-demo').onclick=()=>{if(!needCo())return;const key='202610001';const lines=mkLines(key,16,42);const exp=r2(lines.reduce((a,l)=>a+l.amt,0));
+    // 讓示意批次的可退稅額等於已申報待退那 4 張 BOL 的應退合計，確認入帳後會更新既有 BOL
+    const ex=recs.filter(r=>r.co===selCo()&&(r.batch===key||(!r.batch&&r.pendingKey===key)));let tot=exp;
+    if(ex.length===4){tot=0;[0,1,2,3].forEach(g=>{const gl=lines.filter((l,i)=>i%4===g);const s=gl.reduce((a,l)=>a+l.amt,0);const f=ex[g].expect/s;gl.forEach(l=>{l.amt=r2(l.amt*f);l.base=r2(l.base*f);});const dr=r2(ex[g].expect-gl.reduce((a,l)=>a+l.amt,0));gl[gl.length-1].amt=r2(gl[gl.length-1].amt+dr);tot+=ex[g].expect;});tot=r2(tot);}
+    const b={key,files:['外贸企业出口退税进货明细申报表_申报年月申报批次【202610-001】.xls','外贸企业出口退税出口明细申报表_申报年月申报批次【202610-001】.xls'],purchase:{kind:'进货',lines},export_:{kind:'出口',lines},lines,count:lines.length,expect:tot,errors:[],actual:null,date:today(),declDate:''};b.file=b.files.join('＋');
+    openDialog([b]);};
+  $('#btn-help').onclick=()=>{$('#mask').classList.add('show');$('#win-h').classList.add('show');};
+  const closeH=()=>{$('#mask').classList.remove('show');$('#win-h').classList.remove('show');};
+  $('#win-h-x').onclick=$('#win-h-close').onclick=closeH;
+  $('#mask').onclick=()=>{closeDialog();closeS();closeB();closeH();};
+  window.__parseSheet=parseSheet;window.__parseByCompany=parseByCompany;window.__mergeByBatch=mergeByBatch;window.__recs=recs; // 供測試
+  renderMain();
+})();
+</script>
+</body>
+</html>
