@@ -1,6 +1,6 @@
 # PBSCC-6709 工作包E:退稅功能
 
-> 最後修訂:2026-12-01 18:51
+> 最後修訂:2026-12-02 14:30
 
 - 負責人:Will
 - 交付階段:Payment Mgmt Phase 5;做在 PBSC,與 AP 這邊的 A、D 沒有程式先後(分工總表 §4)
@@ -18,10 +18,10 @@
 - 全部做完,使用者看到:
   - PBSC 選單 C → C.Accounting 底下多一個 Tax Refund,點了開新分頁進退稅頁;一定要先選出口公司(Company)才查得到資料。
   - 查詢頁仿大胖子表 `2015-2024` 頁籤分三層:第一層一個出口月份一列(出口報關數、已退稅報關數、應退、已申報、已退、未退、差異);展開一個月份,看它分到的各次申報;點報關數打開 BOL 清單看單張 BOL,再往下看申報表逐列資料。
-  - 每張 BOL 一張退稅單,退稅率、應退稅額、出口起算付款日、預計退稅日都已算好。退稅單的幣別跟著工廠發票,畫面的金額欄依幣別顯示;目前三家出口公司都是人民幣,顯示 ¥。
+  - 每張 BOL 一張退稅單,退稅率、應退稅額、出口起算付款日、預計退稅日都已算好;資料不全(取不到退稅率、增值稅率或付款條件)算不出來的,照樣有退稅單,那幾格空白並以警示色標示。退稅單的幣別跟著工廠發票,畫面的金額欄依幣別顯示;目前三家出口公司都是人民幣,顯示 ¥。
   - 收到退稅款後上傳稅局申報表(一次可多個批次):系統讀出申報年月、申報批次與可退稅金額,依報關單號帶出 CAP#,帶不出的由使用者輸入、系統檢查;使用者逐列確認實際退稅金額(預設等於可退税额),填申報日與入帳日(都不能晚於今天)後確認入帳。差異依 CAP# 歸到各張 BOL,超過容許值的有底色。
   - 入帳後稅局又補退款項時(例如少收、補件後補退),不重新上傳申報表:在 BOL 清單視窗的「補款」欄逐筆登錄補款日(不能晚於今天)、金額、說明,實際退稅額與差異跟著重算;補款金額不設上限,補超過少收的差額時差異變成正數,超過容許值的有底色。稅局沒有補退的,差異就留在退稅單。
-  - 退稅單明細:看這張 BOL 納入的工廠發票,草稿時可以排除、恢復發票;可上傳出口報關文件與提單。
+  - 退稅單明細:看這張 BOL 的工廠發票(納入的,與目前不符合條件的);可上傳出口報關文件與提單。
   - 關帳以後,申報日或入帳日在關帳日當天與以前的批次不能再異動;補款日在關帳日當天與以前的補款也不能新增或取消。
 
 ## 2. 先知道的事
@@ -64,9 +64,9 @@
 | ExportCompany | 同來源 | 建單當下的 `PO_BOL.EXPORT_COMPANY` |
 | Currency | varchar(30) | 納入發票的幣別,照 §2.4 判斷後存進來,不寫死(目前三家出口公司都是 `RMB`)。一張退稅單只有一種幣別:同一張 BOL 的納入發票有兩種以上幣別時不建單(T2)。這張單的金額欄(工廠貨款、應退、申報、實際、差異、補款)都是這個幣別。長度的依據見表下的說明 |
 | FactoryAmount | decimal | 納入發票金額加總(快照) |
-| TaxRate | decimal(9,4) NULL | 退稅率,Excel R 欄。納入的品項退稅率都相同時存那個值(例如 0.1300),不同時存 NULL、畫面顯示「多種」(§2.4) |
-| TaxDivisor | decimal(9,4) | 分母 = 1 + 增值稅率,例如 1.1300(§2.4) |
-| RefundAmountExpected | decimal | 應退稅額,Excel S 欄 |
+| TaxRate | decimal(9,4) NULL | 退稅率,Excel R 欄。納入的品項退稅率都相同時存那個值(例如 0.1300),不同時存 NULL、畫面顯示「多種」;取不到退稅率時也是 NULL,這時應退稅額也是 NULL,畫面不顯示「多種」(§2.4) |
+| TaxDivisor | decimal(9,4) NULL | 分母 = 1 + 增值稅率,例如 1.1300;取不到增值稅率時是 NULL(§2.4) |
+| RefundAmountExpected | decimal NULL | 應退稅額,Excel S 欄;算不出來時是 NULL(§2.4) |
 | PaymentTermDays | int NULL | 出口起算付款日最晚那張發票的付款天數(PBSC 的付款天數,分工總表 §2.11) |
 | PaymentDueDate | date NULL | 出口起算付款日,各張發票中最晚的一天 |
 | ExpectedRefundDate | date NULL | 預計退稅日,Excel T 欄 |
@@ -76,7 +76,7 @@
 | DeclaredRefundAmount | decimal NULL | 申報退稅額 |
 | ActualRefundDate | date NULL | 實際退稅日,Excel V 欄 |
 | ActualRefundAmount | decimal NULL | 實際退稅額,Excel W 欄 = 名下明細實際退稅金額加總 + 有效補款合計(`C_PM_TaxRefund_Supplement` 中 `Status = 1` 的 `Amount` 加總,沒有就當 0);新增或取消補款時在同一個交易內重算(T10) |
-| DifferenceAmount | decimal NULL | 差異 = 實際退稅額 − 應退稅額,Excel X 欄;新增或取消補款時跟著重算 |
+| DifferenceAmount | decimal NULL | 差異 = 實際退稅額 − 應退稅額,Excel X 欄;新增或取消補款時跟著重算。應退稅額是 NULL 時差異也是 NULL(§2.4) |
 | Status | int | 見 §2.3 |
 | Remark | nvarchar(500) NULL | 備註,承接 Excel X 欄的文字 |
 | LastRollbackBy / LastRollbackOn / LastRollbackReason | varchar(50) / datetime / nvarchar(500) | 最近一次撤回的人、時間、原因 |
@@ -93,11 +93,11 @@
 | INV_NO | 同來源 | 工廠發票的發票號,`PO_INVOICE_HEADER.INV_NO`。`SourceType 0` 存這張 BOL 的工廠發票;`SourceType 1` 存原進倉工廠發票的發票號(§2.4)。工廠、發票日、原進倉 CAP# 都用它串回去取,不另存(見表下的說明) |
 | SourceType | int | 0 這張 BOL 的工廠發票、1 轉艙(原進倉工廠的發票,§2.4) |
 | InvoiceAmount | decimal | 建單或重算當下的發票金額(算法見 §2.4;轉艙是這張 BOL 出貨的部分) |
-| TaxRate | decimal(9,4) NULL | 這張發票的退稅率;品項退稅率不同時是 NULL |
-| RefundAmount | decimal | 這張發票的應退稅額 |
+| TaxRate | decimal(9,4) NULL | 這張發票的退稅率;品項退稅率不同,或有品項取不到退稅率時是 NULL |
+| RefundAmount | decimal NULL | 這張發票的應退稅額;算不出來時是 NULL(§2.4) |
 | PaymentTermDays | int NULL | 這張發票適用的付款天數(分工總表 §2.11);查不到是 NULL |
 | PaymentDueDate | date NULL | 這張發票的出口起算付款日,Excel Z 欄 |
-| Status | int | 1 納入、−1 排除(`TaxRefundInvoiceStatusEnum`:`Included = 1`、`Excluded = −1`) |
+| Status | int | 1 納入、−1 目前不符合 §2.4 的納入條件(`TaxRefundInvoiceStatusEnum`:`Included = 1`、`Excluded = −1`)。由建單與重算依當下的條件判斷,使用者不能手動改 |
 
 索引:`(TaxRefundUID, INV_NO)` 唯一;`INV_NO`。
 
@@ -164,7 +164,7 @@
 - 這張表不存 BOL 與出口公司:要用時一律以 `TaxRefundUID` 串回 `C_PM_TaxRefund` 取 `BOL_NO`、`ExportCompany`(凍結檢查用的出口公司也是這樣取)。
 - 補款合計 = 這張退稅單 `Status = 1` 的 `Amount` 加總;最近補款日 = `Status = 1` 的 `ReceivedDate` 最大值。兩個都不存欄位,畫面與 API 要用時查詢當下算;沒有有效補款時,補款合計當 0、最近補款日是 NULL。
 
-`C_PM_TaxRefund_Param`(底色參數,一家出口公司的一種幣別各有自己的參數):`ExportCompany`、`Currency` varchar(30)(這一筆參數管哪一種幣別的退稅單;寫法跟退稅單的 `Currency` 相同,例如 `RMB`)、`EffectiveFrom` date、`DiffTolerance` decimal(18,2)(差異容許值,單位就是這一列的 `Currency`)、`DelayDays` int(超過預計退稅日幾天算延遲)、`Status` int(1 有效、0 停用)。唯一索引 `UX_C_PM_TaxRefund_Param_Company_Cur_From`:`(ExportCompany, Currency, EffectiveFrom)`,篩選條件 `Status = 1`。畫面底色依退稅單的出口公司與幣別,取今天生效的那一筆(`EffectiveFrom` ≤ 今天的最新一筆),容許值與延遲天數都用這一筆;查不到就不上底色,並提示「尚未設定退稅參數」(§2.9)。退稅率不放這張表(§2.4)。
+`C_PM_TaxRefund_Param`(底色參數,一家出口公司的一種幣別各有自己的參數):`ExportCompany`、`Currency` varchar(30)(這一筆參數管哪一種幣別的退稅單;寫法跟退稅單的 `Currency` 相同,例如 `RMB`)、`EffectiveFrom` date、`DiffTolerance` decimal(18,2)(差異容許值,單位就是這一列的 `Currency`)、`DelayDays` int(超過預計退稅日幾天算延遲)、`Status` int(1 有效、0 停用)。唯一索引 `IX_U_C_PM_TaxRefund_Param_Company_Cur_From`:`(ExportCompany, Currency, EffectiveFrom)`,篩選條件 `Status = 1`。畫面底色依退稅單的出口公司與幣別,取今天生效的那一筆(`EffectiveFrom` ≤ 今天的最新一筆),容許值與延遲天數都用這一筆;查不到就不上底色,並提示「尚未設定退稅參數」(§2.9)。退稅率不放這張表(§2.4)。
 
 `C_PM_TaxRefund_DeclFormat`(申報表格式對照,記每家出口公司用哪一種申報表格式):`ExportCompany`、`DeclFormat` varchar(10)、`EffectiveFrom` date、`Status` int(1 有效、0 停用)、`Remark` nvarchar(500) NULL。索引 `(ExportCompany, EffectiveFrom)` 唯一,篩選條件 `Status = 1`。上傳申報表時,取這家出口公司今天生效的那一筆(`EffectiveFrom` ≤ 今天的最新一筆)。格式代碼由程式定義:`NB` 寧波稅務局、`TJ` 天津稅務局(兩種格式的差別見 §2.5)。每種格式的申報表金額是什麼幣別也由程式定義,不存在這張表:`NB`、`TJ` 都是 `RMB`(§2.5)。初值:NBCP-E 用 `NB`;TJZYJ-E、DJCP-E 用 `TJ`。
 
@@ -187,13 +187,13 @@
 
 | 代碼 | 名稱 | 怎麼進來 | 之後可以做什麼 |
 |---|---|---|---|
-| 100 | Draft 草稿 | 補建 | 重算、排除發票、入帳登錄、作廢 |
+| 100 | Draft 草稿 | 補建 | 重算、入帳登錄、作廢 |
 | 400 | Refunded 已退稅 | 上傳申報表確認入帳 | 新增與取消補款(不改狀態);只有作廢批次能讓它回到 100,還有有效補款時要先取消補款 |
 | 0 | Void 作廢 | 人工,要填備註 | 不能再改 |
 
 - 使用者收到退稅款才上傳申報表,申報與入帳在同一次登錄寫入,所以沒有「已申報、待入帳」的狀態;100 的單入帳登錄後直接到 400。
 - 差異不另設狀態:有沒有差異看 `DifferenceAmount`,畫面依容許值上底色(§2.9)。
-- 不走上表沒列的路徑。草稿(100)在入帳前都可以重算:再補建同一區間或按 Recalculate 時,工廠發票、退稅率、付款條件的異動都會反映到應退稅額與預計退稅日;入帳以後(400),退稅率、應退稅額、出口起算付款日、預計退稅日都不能改。
+- 不走上表沒列的路徑。草稿(100)在入帳前都可以重算:再補建同一區間或按 Recalculate 時,工廠發票、退稅率、付款條件的異動都會反映到應退稅額與預計退稅日;入帳以後(400),退稅率、應退稅額、出口起算付款日、預計退稅日都不能改;建單時資料不全而存 NULL 的欄位(§2.4),入帳以後也不補。
 - 永遠不會退稅的 BOL(例如貨轉成內銷)用作廢排除,備註寫原因。
 - 改備註任何狀態都可以(作廢除外)。
 
@@ -231,8 +231,9 @@
 - 幣別:每張工廠發票的幣別,`Ref_Exchange_Rate` 不等於 1 時是 `PO_INVOICE_HEADER.Ref_Currency`,等於 1 時是 `ISNULL(FOREIGN_CURRENCY, 'USD')`〔查證〕(`FactoryInvoiceAgent.cs` 第 205-214 行、`PBSCContext.cs` 第 307 行)。退稅單依納入發票的幣別建單,`C_PM_TaxRefund.Currency` 存判出來的那個幣別,程式不寫死人民幣。同一張 BOL 的納入發票(含轉艙換進來的原進倉工廠發票)有兩種以上幣別時不建單,略過原因「發票幣別不一致」(T2)。不同幣別不換算。
   - 〔查證 2026-11-24,正式站〕三家出口公司(NBCP-E、DJCP-E、TJZYJ-E)B/L Date 在 2024-11-01 以後的 BOL 底下的工廠發票共 34,584 張(NBCP-E 24,373、DJCP-E 8,086、TJZYJ-E 2,125),狀態全部是 `Closed`。`Ref_Exchange_Rate` 全部等於 1、`FOREIGN_CURRENCY` 全部是 `RMB`,照上面的規則全部判成人民幣,寫法只有 `RMB` 一種。腳本 `D:\Claude Cowork\BQL\Payment Mgmt\docs\SQL\PBSCC-6714_查證_工廠發票幣別分布_正式站.sql`,結果檔 `D:\Claude Cowork\BQL\Payment Mgmt\docs\SQL\PBSCC-6714_查證_工廠發票幣別分布_正式站_結果.txt`。
   - 不能只看 `Ref_Currency`:同一批 34,584 張裡,`Ref_Currency` 有 34,055 張是 `USD`、只有 529 張是 `RMB`。匯率等於 1 時這一欄不採用;只看它會把絕大多數人民幣發票當成美元。
-- 退稅率:逐品項取,取法與工作包 D 算合同金額(G)相同,規格在 `D:\Claude Cowork\BQL\Payment Mgmt\docs\PBSCC-6709\PBSCC-6709_工作包D-SGMV作為PayBy.md` §2.2 表格的「退稅率」那一列:先找品項的 `TaxRate`,沒有再找品類的 `TaxRate`,都沒有用 `SystemParameter` 的 `Default4ERAD`;`TaxRate` 依 B/L Date 取生效的那一筆。品項是 `PO_INVOICE_DETAIL.DESCRIPTION`。
-- 分母 = 1 + 增值稅率,增值稅率照同一張表「VAT」那一列取。
+- 退稅率:逐品項取,取法與工作包 D 算合同金額(G)相同,規格在 `D:\Claude Cowork\BQL\Payment Mgmt\docs\PBSCC-6709\PBSCC-6709_工作包D-SGMV作為PayBy.md` §2.2 表格的「退稅率」那一列:先找品項的 `TaxRate`,沒有再找品類的 `TaxRate`,都沒有用 `SystemParameter` 的 `Default4ERAD`;`TaxRate` 依 B/L Date 取生效的那一筆,同一天有兩筆生效時取 `StartDate` 最晚的一筆;`Default4ERAD` 取執行當天的值。品項是 `PO_INVOICE_DETAIL.DESCRIPTION`。
+- 分母 = 1 + 增值稅率,增值稅率照同一張表「VAT」那一列取(`SystemParameter` 的 `Default4VAT`;日期用 `OrgBolDate`,年份大於 1900 才用,否則用 B/L Date)。
+- `Default4VAT`、`Default4ERAD` 的換算照合同的 SP `CAP_GET_INVOICE_EXPORT_TOTAL_TOOL`:參數值先取到小數 2 位,除以 100 後再取到小數 2 位。查不到值時當成沒有值(NULL),不當 0。
 - 每張發票的應退稅額:發票明細依退稅率分組,每組 ROUND(該組金額 ÷ 分母 × 退稅率, 2),再加總。全部品項同一個退稅率時,就是 ROUND(InvoiceAmount ÷ TaxDivisor × TaxRate, 2)。退稅單的應退稅額 = 各張加總。先逐張四捨五入再加總,跟 Excel S 欄逐列算法一樣。
 - 轉艙:BOL 上倉庫那張工廠發票不算;改取原進倉工廠的金額,算法跟上面「發票金額」那一條相同,只是數量換成這張 BOL 的出貨數量。
   - 換算後單價 = `CAST(原進倉工廠發票明細的 UNIT_AMT * 原進倉工廠發票的 Ref_Exchange_Rate AS DECIMAL(16,8))`。匯率用原進倉工廠發票自己的 `PO_INVOICE_HEADER.Ref_Exchange_Rate`,不是出口 BOL 上倉庫那張發票的。
@@ -243,7 +244,14 @@
 - 四捨五入一律用 `Math.Round(x, 2, MidpointRounding.AwayFromZero)`,跟 Excel 的 ROUND 一致。
 - 每張發票的出口起算付款日與付款天數:呼叫與 C 包共用的計算類別(`PBSC.CAP.WebApi\Services\CoverSheetII\ExportPaymentDateService`),規格只寫在分工總表 §2.11,本文不重寫。退稅單取各張中最晚的一天,`PaymentTermDays` 存那一張的天數。
 - 預計退稅日 = 退稅單的出口起算付款日 + 90 天。
-- 算不出來的情況:任一張納入發票查不到付款條件(共用類別回 NULL),或 B/L Date 是 NULL。這時退稅單的出口起算付款日、預計退稅日都存 NULL,BOL 清單以警示色顯示;不要用 0 天帶過。
+- 資料不全時照樣建單,算不出來的欄位存 NULL,不用 0 或預設值帶過:
+  - 任一張納入發票查不到付款條件(共用類別回 NULL)→ 退稅單的出口起算付款日、預計退稅日是 NULL。
+  - 取不到增值稅率(`Default4VAT` 在該日期查不到值)→ `TaxDivisor` 是 NULL,每張發票與退稅單的應退稅額都是 NULL。
+  - 任一個品項取不到退稅率(品項、品類的 `TaxRate` 與 `Default4ERAD` 都沒有值)→ 那張發票的 `TaxRate` 與應退稅額是 NULL,退稅單的 `TaxRate` 與應退稅額也是 NULL;不拿其他發票的小計當成整張單的應退稅額。
+  - B/L Date 是 NULL → 依 B/L Date 取的值都算不出來:退稅率、應退稅額、出口起算付款日、預計退稅日都是 NULL。
+  - 提醒使用者的地方有兩處:BOL 清單把算不出來的那幾格以警示色顯示(§2.9 第 4 條);上傳申報表預覽時列出算不出應退稅額的 BOL 與原因(T6)。兩處都只提醒,不擋入帳。
+  - 草稿(100)重算時,資料補齊了就補上值。入帳(400)以後不補:應退稅額是 NULL 的單,入帳後 `DifferenceAmount` 也是 NULL。
+  - 加總(批次的 `ExpectedAmount`、查詢頁的應退與差異合計)時,NULL 的不計。
 - 退稅率與分母在建單與草稿重算時取,存進快照與退稅單;之後來源再改,不影響已入帳(400)的單。
 
 計算範例(示意值,B/L Date 2023-12-30 是週六、TaxRate 0.13、TaxDivisor 1.13):
@@ -318,7 +326,7 @@
 
 | 動作 | 歸屬日 |
 |---|---|
-| 補建、重算、排除發票 | NULL(不動申報與入帳的資料,不擋) |
+| 補建、重算 | NULL(不動申報與入帳的資料,不擋) |
 | 入帳登錄(上傳確認) | 申報日與入帳日都要檢查 |
 | 作廢批次 | 批次的申報日與入帳日都要檢查 |
 | 新增補款 | 補款日(不看原批次的申報日與入帳日;原批次的月份關帳了,補款日沒關帳就能新增) |
@@ -373,7 +381,7 @@
 1. 還沒入帳(狀態 100),而且今天 > 預計退稅日 + 延遲天數 → 整列延遲底色。
 2. 已入帳(狀態 400),而且實際退稅日 > 預計退稅日 + 延遲天數 → 實際退稅日那一格底色。
 3. |差異| > 差異容許值 → 差異那一格底色。退稅單用 `DifferenceAmount`;上傳預覽的批次列用實際退稅金額 − 可退稅金額,明細列用該列實際退稅金額 − 可退税额。
-4. 預計退稅日是 NULL 的單不套第 1、2 條,改在預計退稅日那一格顯示警示色(§2.4)。狀態 0 不套任何底色。
+4. 預計退稅日是 NULL 的單不套第 1、2 條,改在預計退稅日那一格顯示警示色(§2.4)。應退稅額是 NULL 的單,應退稅額那一格同樣顯示警示色;入帳後差異是 NULL,不套第 3 條。狀態 0 不套任何底色。
 5. 查詢頁的月份列與申報列是多張單的彙總:群組裡任一張符合第 1 條 → 整列延遲底色;任一張符合第 2 條 → 最後實際退稅日那一格底色;第 3 條用群組的差異合計。同一個月有兩種幣別而分成兩列時(T8),一列是一個群組,各算各的。
 
 容許值與延遲天數怎麼取(本文各處都照這一段,後端的取法寫在 T3 的 `GetCurrentParam`):
@@ -409,6 +417,7 @@
 
 - Controller 寫法照 `PBSC.CAP.WebApi\Controllers\ChinaCustomController.cs`〔查證〕:類別掛 `[Route("[controller]")]`、`[ApiController]`、繼承 `BaseController`(第 13-15 行);每個 action 掛 `[AuthorizeToken]`、`[HttpPost("…")]`、`[ApiExplorerSettings(GroupName = "Public")]`,本體 `return base.GenerateResult(() => _Service.Xxx(request));`(第 33-49 行)。回傳統一包成 `{ Success, Message, Type, Content }`。
 - 規則不通過時怎麼回給前端:`BaseController.GenerateResult`(`PBSC.CAP.WebApi\Controllers\BaseController.cs` 第 49-72 行)只要沒丟例外就回 `Success = true`〔查證〕;丟例外會走全域的錯誤處理(`CLAUDE.md` 的 Exception handling)。本包統一做法:每個寫入端點的 `Content` 用同一個結果類別 `TaxRefundActionResultModel`(`IsSuccess`、`Message`、需要時帶資料),規則不通過回 `IsSuccess = false` 與給使用者看的訊息,不用例外表達業務規則。下文說「回失敗訊息」都是指這個。
+- 給使用者看的訊息(略過原因、失敗訊息、畫面上的提示)一律用英文,和現有 Web API 一致。本文為了說明,訊息都用中文寫(例如「發票幣別不一致」);實作時換成意思相同的英文,用字由 Will 決定。「怎麼測」裡寫的訊息文字同樣只表示意思。
 - 唯讀 token 只能呼叫標了 `[ReadOnlyAllowed]` 的 action〔查證〕(`PBSC.CAP.WebApi\AuthorizationFilter.cs` 第 62-65、106-108 行)。本包所有 action 都不標,查詢也一樣:退稅是財務資料,不開放唯讀 token(待確認 CheckList 第 45 項)。
 - 登記:Repository 加在 `PBSC.CAP.WebApi\ConfigureAndDI.cs` 的 `AddRepositories()`(第 51 行起)、Service 加在 `AddServices()`(第 152 行起),一律 `AddScoped`〔查證〕(例:第 99、178 行)。加在各自清單的最後,前後加註解 `// PBSCC-6714 開始`、`// PBSCC-6714 結束`。
 - Repository 繼承 `AbstractRespository`(原本的拼字,`PBSC.CAP.WebApi.Repository\Abstract\AbstractRespository.cs`),用 Dapper,每個方法 `using (var conn = this.CreateConnection())`;只有一條連線 `ESConnectionString`,連的是 capbarbell〔查證〕(同檔第 15、30 行)。
@@ -457,7 +466,7 @@ SQL 腳本:
 2. **改完使用者看到什麼**:操作與畫面不變。DEV 的 CAPBARBELL 多八張表,方案能編譯,Swagger 多一組 `TaxRefund` 端點(目前只有一支 `InitialOption`)。
 3. **資料範例**:見 §2.2。
 4. **要改的地方**:
-   1. 建表腳本:在 `D:\Source Code\~SQL\~Table\` 新增 `TABLE C_PM_TaxRefund.sql`、`TABLE C_PM_TaxRefund_Invoice.sql`、`TABLE C_PM_TaxRefund_Batch.sql`、`TABLE C_PM_TaxRefund_BatchLine.sql`、`TABLE C_PM_TaxRefund_Supplement.sql`、`TABLE C_PM_TaxRefund_Param.sql`、`TABLE C_PM_TaxRefund_DeclFormat.sql`、`TABLE C_PM_Close.sql`。欄位與索引照 §2.2,檔頭與開頭的 `USE` 照 §2.10。`C_PM_TaxRefund.Currency` 與 `C_PM_TaxRefund_Param.Currency` 都建成 varchar(30);`C_PM_TaxRefund_Param` 的唯一索引命名 `UX_C_PM_TaxRefund_Param_Company_Cur_From`,鍵欄依序是 `ExportCompany`、`Currency`、`EffectiveFrom`,篩選條件 `Status = 1`(§2.2)。寫之前先在 DEV 查來源欄位的型別與長度:`BOL_NO`、`EXPORT_COMPANY`、`INV_NO` 三個,新表照用;幣別的兩個來源欄位 `FOREIGN_CURRENCY`、`Ref_Currency` 只用來確認 DEV 的長度沒有超過 30(§2.2 的依據是正式站的欄位定義),超過就回報 Steve:
+   1. 建表腳本:在 `D:\Source Code\~SQL\~Table\` 新增 `TABLE C_PM_TaxRefund.sql`、`TABLE C_PM_TaxRefund_Invoice.sql`、`TABLE C_PM_TaxRefund_Batch.sql`、`TABLE C_PM_TaxRefund_BatchLine.sql`、`TABLE C_PM_TaxRefund_Supplement.sql`、`TABLE C_PM_TaxRefund_Param.sql`、`TABLE C_PM_TaxRefund_DeclFormat.sql`、`TABLE C_PM_Close.sql`。欄位與索引照 §2.2,檔頭與開頭的 `USE` 照 §2.10。`C_PM_TaxRefund.Currency` 與 `C_PM_TaxRefund_Param.Currency` 都建成 varchar(30);`C_PM_TaxRefund_Param` 的唯一索引命名 `IX_U_C_PM_TaxRefund_Param_Company_Cur_From`,鍵欄依序是 `ExportCompany`、`Currency`、`EffectiveFrom`,篩選條件 `Status = 1`(§2.2)。寫之前先在 DEV 查來源欄位的型別與長度:`BOL_NO`、`EXPORT_COMPANY`、`INV_NO` 三個,新表照用;幣別的兩個來源欄位 `FOREIGN_CURRENCY`、`Ref_Currency` 只用來確認 DEV 的長度沒有超過 30(§2.2 的依據是正式站的欄位定義),超過就回報 Steve:
       ```sql
       -- CAPBARBELL(DEV)
       SELECT TABLE_NAME, COLUMN_NAME, DATA_TYPE, CHARACTER_MAXIMUM_LENGTH
@@ -501,7 +510,7 @@ SQL 腳本:
         AND  ic.is_included_column = 0
       ORDER BY i.name, ic.key_ordinal;
       ```
-      → 8 張表;`C_PM_TaxRefund_DeclFormat` 有三家出口公司各一列;`C_PM_TaxRefund` 的 `BOL_NO` 索引 `is_unique = 1`、篩選條件 `([Status]<>(0))`;第四段的欄位與 §2.2 相同:`C_PM_TaxRefund_Invoice` 沒有工廠、發票日、原進倉 CAP# 的欄位,`C_PM_Close` 除了共通欄位只有 `ExportCompany`、`ClosingDate`;第五段兩列都是 `varchar`、長度 30;第六段三列,索引名稱都是 `UX_C_PM_TaxRefund_Param_Company_Cur_From`、篩選條件 `([Status]=(1))`,鍵欄依序是 `ExportCompany`、`Currency`、`EffectiveFrom`。
+      → 8 張表;`C_PM_TaxRefund_DeclFormat` 有三家出口公司各一列;`C_PM_TaxRefund` 的 `BOL_NO` 索引 `is_unique = 1`、篩選條件 `([Status]<>(0))`;第四段的欄位與 §2.2 相同:`C_PM_TaxRefund_Invoice` 沒有工廠、發票日、原進倉 CAP# 的欄位,`C_PM_Close` 除了共通欄位只有 `ExportCompany`、`ClosingDate`;第五段兩列都是 `varchar`、長度 30;第六段三列,索引名稱都是 `IX_U_C_PM_TaxRefund_Param_Company_Cur_From`、篩選條件 `([Status]=(1))`,鍵欄依序是 `ExportCompany`、`Currency`、`EffectiveFrom`。
    3. 本機跑起 API,用 Swagger 或 Postman 帶有效的 `token` 呼叫 `GET TaxRefund/InitialOption` → `Success = true`,內容有三家出口公司與各列舉;不帶 `token`、或用唯讀 token → 401。
    4. 不該變的:既有的 `ChinaCustom`、`ContainerArrangement` 端點照常回應(登記沒有被破壞)。
 7. **背景**:多出 `C_PM_TaxRefund_BatchLine`,是因為差異要能展開明細逐筆看,實際退稅金額逐列記錄、使用者輸入的 CAP# 也存在明細(Phase 5 文件 §二-6;互動雛型)。`C_PM_TaxRefund_Supplement` 記入帳後稅局補退的款項(T10)。`DifferenceReasonCode` 沒有建,因為會計已答差異不要原因代碼(Phase 5 文件 §三-2 Q3)。表建在 CAPBARBELL、BOL 直接讀 `PO_BOL`、快照改記工廠發票,是架構調整結論 §2「E」的方向。
@@ -543,24 +552,24 @@ SQL 腳本:
         AND   B.BILL_OF_LADING_DATE >= @From AND B.BILL_OF_LADING_DATE < DATEADD(DAY, 1, @To)
       ```
       PDER 列、數量小於等於 0 的列、金額加總、幣別判斷都放 Service 做,才能把被略過的原因列給使用者看。單價的 `CAST` 寫法要跟上面一樣,金額才會和匯進 AP 的那一份逐列相同(§2.4)。`IsWarehouse = 1` 的發票不算,改走第 4 步。`Ref_Exchange_Rate`、`Ref_Currency`、`FOREIGN_CURRENCY` 是判斷幣別用的(§2.4)。`VENDOR_NO`、`VENDOR_NAME`、`INVOICE_DATE` 只在這次處理中使用(例如判斷倉庫、組略過清單),不寫進快照(§2.2)。
-   4. `TaxRefundRepository.GetTransferLines(bolNo 清單)`:轉艙的原進倉金額。照 `D:\Claude Cowork\BQL\Payment Mgmt\docs\SQL\查證_轉艙列取法_集合式查詢_正式站.sql` 步驟 1～4 的連結寫成一句集合式查詢(不用 cursor、不拆字串),起點由 `#Cap` 的 CAP# 改成傳入的 BOL_NO;回傳出口 BOL、原進倉 CAP#、原進倉工廠、原進倉工廠發票 `INV_NO`、品項、出貨數量、原進倉發票的換算後單價,另帶原進倉工廠發票的 `Ref_Exchange_Rate`、`Ref_Currency`、`ISNULL(FOREIGN_CURRENCY, 'USD')`(`Ref_Exchange_Rate` 換算單價與判斷幣別都要用,另外兩個是判斷幣別用的,§2.4)。換算後單價的寫法跟第 3 步一樣:`CAST(PID.UNIT_AMT * PIH.Ref_Exchange_Rate AS DECIMAL(16,8))`,`PIH`、`PID` 是原進倉工廠發票的表頭與明細(查證腳本步驟 3 的別名);腳本取的是原始單價 `PID.UNIT_AMT`、沒有乘匯率,本包要乘(§2.4)。金額在 Service 算:每列 `Math.Round(出貨數量 × 換算後單價, 2, MidpointRounding.AwayFromZero)`,再依原進倉工廠發票的 `INV_NO` 加總成那一列快照的 `InvoiceAmount`。寫進快照的只有原進倉工廠發票的 `INV_NO` 與算出來的金額;原進倉 CAP# 與原進倉工廠只在這次處理中使用,不存(§2.2)。腳本的診斷 2～4(一個包裝對到多張進倉 PO、一組 PO 加品項對到多種單價、找不到單價)在 Service 判斷,「多種單價」比的是換算後單價:有任一種 → 這張 BOL 略過「轉艙金額取不到或不唯一」,不要猜。
-   5. `TaxRefundRepository.GetTaxRates(品項清單, blDate)`:照 §2.4 取每個品項的退稅率與增值稅率。寫法照工作包 D T4 取退稅率的那一段(`OUTER APPLY (SELECT TOP 1 …)`,同一品項同一天有兩筆生效的 `TaxRate` 時只取一筆)。
+   4. `TaxRefundRepository.GetTransferLines(bolNo 清單)`:轉艙的原進倉金額。照 `D:\Claude Cowork\BQL\Payment Mgmt\docs\SQL\查證_轉艙列取法_集合式查詢_正式站.sql` 步驟 1～4 的連結寫成一句集合式查詢(不用 cursor、不拆字串),起點由 `#Cap` 的 CAP# 改成傳入的 BOL_NO;回傳出口 BOL、原進倉 CAP#、原進倉工廠、原進倉工廠發票 `INV_NO`、品項、出貨數量、原進倉發票的換算後單價,另帶原進倉工廠發票的 `Ref_Exchange_Rate`、`Ref_Currency`、`ISNULL(FOREIGN_CURRENCY, 'USD')`(`Ref_Exchange_Rate` 換算單價與判斷幣別都要用,另外兩個是判斷幣別用的,§2.4)。換算後單價的寫法跟第 3 步一樣:`CAST(PID.UNIT_AMT * PIH.Ref_Exchange_Rate AS DECIMAL(16,8))`,`PIH`、`PID` 是原進倉工廠發票的表頭與明細(查證腳本步驟 3 的別名);腳本取的是原始單價 `PID.UNIT_AMT`、沒有乘匯率,本包要乘(§2.4)。金額在 Service 算:每列 `Math.Round(出貨數量 × 換算後單價, 2, MidpointRounding.AwayFromZero)`,再依原進倉工廠發票的 `INV_NO` 加總成那一列快照的 `InvoiceAmount`。寫進快照的只有原進倉工廠發票的 `INV_NO` 與算出來的金額;原進倉 CAP# 與原進倉工廠只在這次處理中使用,不存(§2.2)。腳本的診斷 2～4(一個包裝對到多張進倉 PO、一組 PO 加品項對到多種單價、找不到單價)在 Service 判斷,「多種單價」比的是換算後單價:有任一種 → 這張 BOL 略過「轉艙金額取不到或不唯一」,不要猜。同一張原進倉 PO 加同一個品項對到多張原進倉工廠發票時:原進倉 CAP# 與換算後單價都相同 → 取發票號最小的那一張寫進快照;有任一個不同 → 照上面略過。
+   5. `TaxRefundRepository.GetTaxRates(品項清單, blDate)`:照 §2.4 取每個品項的退稅率與增值稅率;各自取哪一天的值、參數值怎麼換算、查不到回 NULL,都照 §2.4。寫法照工作包 D T4 取退稅率的那一段(`OUTER APPLY (SELECT TOP 1 …)`;同一品項同一天有兩筆生效的 `TaxRate` 時取 `StartDate` 最晚的一筆)。
    6. 出口起算付款日:直接注入 master 上的 `ExportPaymentDateService`。不要自己另寫一份。
    7. `TaxRefundService.CreateByBillOfLadingDateRange(exportCompany, from, to)`:回傳 `TaxRefundCreateResultModel`(建立幾張、重算幾張、略過清單含 BOL_NO 與原因)。逐張 BOL 呼叫第 8 步。
    8. `TaxRefundService.CreateOne(bolNo, 讀好的發票資料, conn, trans)`:一張 BOL 的建單,T7 確認入帳時替還沒有退稅單的 BOL 補建也呼叫它。
       - 依 §2.4 算出每張發票的金額並篩出納入的發票;轉艙的部分照第 4 步換成原進倉工廠的發票;一張都沒有 → 略過「沒有可納入的工廠發票」。
       - 納入的發票(含轉艙換進來的原進倉工廠發票)用第 2 步的 `ResolveCurrency` 判斷幣別:回傳「不一致」(兩種以上幣別)→ 略過「發票幣別不一致」。回傳一個幣別 → 那個幣別就是這張退稅單的 `Currency`;不管是哪一種幣別都照樣建單。
-      - B/L Date 是 NULL → 略過「BOL 缺 B/L Date」。
-      - 任一個品項取不到退稅率(`Default4ERAD` 也沒有值)→ 略過「取不到退稅率」。
+      - B/L Date 是 NULL、取不到增值稅率、任一個品項取不到退稅率、查不到付款條件 → 都照樣建單,算不出來的欄位存 NULL(§2.4),不列進略過清單。
       - 已有沒作廢的退稅單:狀態 100 就呼叫 `Recalculate`;400 不動,若發票清單或金額與快照不同,列進略過清單「已退稅,工廠發票有異動」。
       - 都沒有問題 → 新增退稅單(狀態 100,`Currency` 存上面判出來的幣別)與每張發票一列,算法照 §2.4。發票快照只寫 §2.2 列的欄位:`INV_NO`(轉艙列是原進倉工廠發票的發票號)、`SourceType`、金額、退稅率、付款天數與日期;工廠、發票日、原進倉 CAP# 不寫。快照的 `Status` 寫 1(納入)。一張 BOL 一個交易(§2.10)。
    9. 私有方法 `Calculate(refund, invoices, rates)`:只做 §2.4 的運算,建單與重算共用。退稅單的 `TaxRate`:納入品項只有一種退稅率時存那個值,否則 NULL;發票快照的 `TaxRate` 同樣規則。
-   10. `TaxRefundService.Recalculate(refundUID)`:只限狀態 100。重讀這張 BOL 目前的工廠發票與退稅率(第 3～5 步帶這張 BOL):新出現的加進快照;不再符合 §2.4 的改成 −1 排除;使用者手動排除的維持排除;金額、退稅率、付款天數、出口起算付款日重算。幣別也重新判斷(呼叫第 2 步的 `ResolveCurrency`):納入的發票仍是同一種 → `Currency` 更新成判出來的幣別;變成兩種以上 → 回失敗訊息「發票幣別不一致」,這張單不動。
-   11. `TaxRefundService.ExcludeInvoice(refundUID, invNo, exclude)`:只限狀態 100,改快照的 `Status` 後重算(T4 的畫面用)。
-   12. Controller 加三支:`POST TaxRefund/CreateByBLDate`、`POST TaxRefund/Recalculate`、`POST TaxRefund/ExcludeInvoice`。
+   10. `TaxRefundService.Recalculate(refundUID)`:只限狀態 100。重讀這張 BOL 目前的工廠發票與退稅率(第 3～5 步帶這張 BOL),每張發票照目前的條件重新判斷:符合 §2.4 的是 1(新出現的加進快照;之前是 −1、現在符合的改回 1),不符合的是 −1。−1 只代表目前不符合條件。金額、退稅率、付款天數、出口起算付款日重算;之前因為資料不全存 NULL 的欄位,這時取得到就補上(§2.4)。幣別也重新判斷(呼叫第 2 步的 `ResolveCurrency`):納入的發票仍是同一種 → `Currency` 更新成判出來的幣別;變成兩種以上 → 回失敗訊息「發票幣別不一致」,這張單不動。
+   11. Controller 加兩支:`POST TaxRefund/CreateByBLDate`、`POST TaxRefund/Recalculate`。
 5. **不要做的事**:
    - 四捨五入不要用 `Math.Round(x, 2)` 的預設:那是銀行家捨入(五取偶),跟 Excel 的 ROUND 不同。
    - 算不出付款日時不要用 0 天或 B/L Date + 3 + 90 帶過;存 NULL,讓使用者看得到警示。
+   - 取不到退稅率或增值稅率時,不要用 0、13% 或其他預設值帶過,也不要因此不建單:照樣建單,應退稅額存 NULL(§2.4)。
+   - 不做手動排除、恢復發票:哪些發票納入只看 §2.4 的條件,由建單與重算判斷。
    - 不要另外寫死 13% 或 1.13;退稅率與分母一律照 §2.4 從系統取,現行文中退稅 SP 寫死 1.13 的做法不沿用。
    - 不同幣別不要自動換算:發票是什麼幣別,退稅單就存什麼幣別;同一張 BOL 有兩種幣別就略過,不要換算成同一種再加總。
    - 不要把 `RMB` 寫死在程式裡當判斷條件或預設值,也不要因為幣別不是人民幣就不建單:日後有別的國家的供應商時,程式不用改就能建單。
@@ -616,9 +625,9 @@ SQL 腳本:
       DEV 沒有轉艙資料時,在完成回報裡寫明。
    7. 再跑一次同區間 → 沒有新增重複單(`BOL_NO` 唯一索引擋住),草稿被重算。
    8. 不該建單的情況:BOL 底下只有海運費等非工廠發票、工廠發票狀態不是 `Closed`、BOL 階段不在四種之內、免費樣品訂單(`PO_HEADER.FREE_SAMPLE = 1`)→ 都不產生退稅單,也不算進金額。只有 PDER 列的發票 → 金額 0,不納入。
-   9. 找一張查不到付款條件的發票 → 那張 BOL 的 `PaymentDueDate`、`ExpectedRefundDate` 是 NULL。
+   9. 資料不全照樣建單(§2.4):找一張查不到付款條件的發票 → 那張 BOL 有退稅單,`PaymentDueDate`、`ExpectedRefundDate` 是 NULL,其他欄位照常有值,不在略過清單。取不到退稅率、取不到增值稅率、B/L Date 是 NULL 這三種:DEV 有資料就實際建單看(有退稅單、`RefundAmountExpected` 是 NULL、不在略過清單);沒有資料就用單元測試、假資料測計算的部分,不改 DEV 的 `SystemParameter`、`TaxRate`、`PO_BOL`。沒測到的在完成回報寫明。
    10. 狀態 400 的單呼叫 `POST TaxRefund/Recalculate` → 回失敗訊息,資料不變。
-   11. 不帶 `token` 或用唯讀 token 呼叫這三支 → 401。
+   11. 不帶 `token` 或用唯讀 token 呼叫這兩支 → 401。
    12. 幣別:
        - 第 3 步第一段 SQL 加上 `T.Currency` → 建出來的單都是 `RMB`(DEV 現有的工廠發票判出來都是人民幣時)。
        - 判斷幣別與略過的邏輯用單元測試測,資料是測試程式裡自己寫的假資料,不改 DEV 的 `PO_INVOICE_HEADER`。直接呼叫第 4 點第 2 步的 `TaxRefundCurrencyHelper.ResolveCurrency`,至少測下表各組(一組是同一張 BOL 的納入發票;括號內依序是 `Ref_Exchange_Rate`、`Ref_Currency`、`FOREIGN_CURRENCY`),全部通過:
@@ -635,7 +644,8 @@ SQL 腳本:
 
        - 程式沒有寫死人民幣:在本包新增的後端程式(§2.10 表列的 `TaxRefund` 相關檔)裡搜尋字串 `RMB`,註解不算 → T2 完成時 0 筆(T6 完成後只會出現在兩個讀檔類別的 `Currency`,T6 第 4 點第 5 步)。
        - 測試程式放在哪裡、怎麼執行,在完成回報說明(第 4 點第 2 步)。
-7. **背景**:幣別依發票、不寫死人民幣,是 Steve 定的做法:日後有不同國家的供應商時才不會卡住;現有資料的幣別寫法已在正式站查過(§2.4)。幣別的判斷用假資料的單元測試測、不改 DEV 的 `PO_INVOICE_HEADER`,轉艙的單價跟一般發票一樣乘匯率,也是 Steve 定的做法。Excel 的 R、S、T、Z 欄定義與手調情況在 Phase 5 文件 §二-1。改用 PBSC 工廠發票、算法照發票匯入程式,是架構調整結論 §2「E」;同一節記了本包金額與 AP 的 Payable 可能不同的三種情況。退稅率照 G 的取法(待確認 CheckList 第 52 項)、轉艙依原進倉工廠金額(第 42、25 項)、排除免費樣品(第 62 項)都是 Steve 定案的做法。C 包報表的 Y 欄取 AP 的 Payable(分工總表 §2.8),與本包的 `FactoryAmount` 不是同一個來源。
+   13. 重算照目前條件重判:用 SQL 暫時把一張草稿某張快照發票的 `Status` 改成 −1(CAPBARBELL(DEV))→ Recalculate → 那張發票仍符合 §2.4,`Status` 回到 1,金額把它算進去。本包沒有 `ExcludeInvoice` 端點。
+7. **背景**:幣別依發票、不寫死人民幣,是 Steve 定的做法:日後有不同國家的供應商時才不會卡住;現有資料的幣別寫法已在正式站查過(§2.4)。幣別的判斷用假資料的單元測試測、不改 DEV 的 `PO_INVOICE_HEADER`,轉艙的單價跟一般發票一樣乘匯率,也是 Steve 定的做法。Excel 的 R、S、T、Z 欄定義與手調情況在 Phase 5 文件 §二-1。改用 PBSC 工廠發票、算法照發票匯入程式,是架構調整結論 §2「E」;同一節記了本包金額與 AP 的 Payable 可能不同的三種情況。退稅率照 G 的取法(待確認 CheckList 第 52 項)、轉艙依原進倉工廠金額(第 42、25 項)、排除免費樣品(第 62 項)都是 Steve 定案的做法。C 包報表的 Y 欄取 AP 的 Payable(分工總表 §2.8),與本包的 `FactoryAmount` 不是同一個來源。資料不全照樣建單並提醒、不做手動排除、轉艙同一品項對到多張發票時取發票號最小的一張、增值稅率與預設退稅率照合同 SP 的取法,是 Steve 對 Will 完成 T1、T2 後提問的決定。
 
 ### T3 退稅前端與入口、查詢頁框架與 BOL 清單視窗(查詢頁第三層)
 
@@ -653,10 +663,10 @@ SQL 腳本:
    - 查詢結果是第一、二層表格(T8)。點第一層的「出口報關數」或第二層的「BOL 數」,打開 BOL 清單視窗:
      - 標題寫出口公司與出口月份;從第二層打開的另外寫申報年月與申報批次。
      - 上方小計:BOL 張數、應退稅額、已退稅額、差異。
-     - 欄位:CAP#、B/L Date、發票張數(納入的工廠發票張數)、工廠貨款(幣別)、退稅率、應退稅額(幣別)、預計退稅日、申報年月、申報批次、申報日、實際退稅日、實際退稅額(幣別)、補款(幣別)、差異(幣別)。沒有狀態欄;還沒退稅的單,申報與入帳欄位空白。退稅率是 NULL 的顯示「多種」。「補款(幣別)」這一欄先留空白,內容與點了開補款視窗的動作在 T10 做。從第一、二層打開的視窗只會有一種幣別(T8 帶入該列的幣別),上方小計只有一組。
+     - 欄位:CAP#、B/L Date、發票張數(納入的工廠發票張數)、工廠貨款(幣別)、退稅率、應退稅額(幣別)、預計退稅日、申報年月、申報批次、申報日、實際退稅日、實際退稅額(幣別)、補款(幣別)、差異(幣別)。沒有狀態欄;還沒退稅的單,申報與入帳欄位空白。退稅率是 NULL 的顯示「多種」;應退稅額也是 NULL 時(取不到退稅率或增值稅率,§2.4)不顯示「多種」,退稅率留空白。「補款(幣別)」這一欄先留空白,內容與點了開補款視窗的動作在 T10 做。從第一、二層打開的視窗只會有一種幣別(T8 帶入該列的幣別),上方小計只有一組。
      - 已入帳的單在 CAP# 旁邊有「明細」,點了展開這張 BOL 名下的申報表逐列資料(欄位與順序同 T6 的明細)。點 CAP# 開退稅單明細(T4)。
      - 視窗工具列:Recalculate(只對勾選的草稿);T9 再加 Void。
-   - 底色照 §2.9:延遲的整列上色;入帳晚了的實際退稅日、超過容許值的差異各自那一格上色;預計退稅日算不出來的那一格顯示警示色。容許值與延遲天數依每一列退稅單的出口公司與幣別取;那個幣別還沒設定參數時,那些列不上底色,畫面上方提示「尚未設定退稅參數」並帶出幣別(§2.9)。
+   - 底色照 §2.9:延遲的整列上色;入帳晚了的實際退稅日、超過容許值的差異各自那一格上色;預計退稅日、應退稅額算不出來的那一格顯示警示色(§2.9 第 4 條)。容許值與延遲天數依每一列退稅單的出口公司與幣別取;那個幣別還沒設定參數時,那些列不上底色,畫面上方提示「尚未設定退稅參數」並帶出幣別(§2.9)。
 3. **資料範例**:無新的資料變化;畫面資料來自 T2。
 4. **要改的地方**:
    1. 前提:T1、T2 完成;退稅前端的 repo 與測試站台網址已備妥(由 Will 自行處理,§3)。
@@ -693,6 +703,7 @@ SQL 腳本:
       - 狀態 400、實際退稅日晚於預計退稅日 → 實際退稅日那一格有底色;整列沒有。
       - 差異 −7.01 → 差異格有底色;差異 7.00 → 沒有。
       - 預計退稅日 NULL → 那一格警示色,整列沒有延遲底色。
+      - 應退稅額 NULL(用 SQL 暫時把一張草稿的 `RefundAmountExpected`、`TaxRate` 改成 NULL)→ 應退稅額那一格警示色,退稅率空白、不顯示「多種」。
       - 延遲天數改 3 → 預計退稅日是昨天的那列不再有延遲底色。
    8. Recalculate:勾一張草稿、一張 400 的單 → 草稿重算,400 那張回失敗訊息。
    9. 入口:用有 `Tax Refund User` 的帳號登入 DEV 的 PBSC → C → C.Accounting 看得到 Tax Refund,點了開新分頁進到退稅頁,不用再登入;沒有這兩個角色的帳號看不到這個選單;把網址的 token 改掉重新整理 → API 回 401,畫面顯示錯誤而不是空白清單。
@@ -708,22 +719,21 @@ SQL 腳本:
 
 ### T4 退稅單明細頁與備查文件
 
-1. **要做什麼**:做退稅單明細(退稅單欄位加工廠發票表格),讓使用者看納入的工廠發票、排除發票,並在 BOL 底下上傳備查文件。
+1. **要做什麼**:做退稅單明細(退稅單欄位加工廠發票表格),讓使用者看這張 BOL 的工廠發票,並在 BOL 底下上傳備查文件。
 2. **改完使用者看到什麼**:
    - 清單點一列 → 開明細 `Tax Refund : <BOL No>`。
-   - 上方是退稅單欄位(唯讀,備註可改),含幣別(退稅單的 `Currency`);下方是工廠發票表格:Invoice #、Factory、Invoice Date、Amount、Refund Amount、Payment Term Days、Payment Due Date、狀態(納入/排除)。表格唯讀。金額欄(上方的各金額、表格的 Amount、Refund Amount)的幣別照 T3 的共通規則,用這張退稅單的 `Currency`。Factory、Invoice Date 與轉艙列的原進倉 CAP# 不是快照的欄位,是用發票號即時查出來的(第 4 點第 2 步)。
-   - 草稿時可以排除、恢復某張發票,金額立刻重算。
+   - 上方是退稅單欄位(唯讀,備註可改),含幣別(退稅單的 `Currency`);下方是工廠發票表格:Invoice #、Factory、Invoice Date、Amount、Refund Amount、Payment Term Days、Payment Due Date、狀態(納入/不符合條件)。表格唯讀。金額欄(上方的各金額、表格的 Amount、Refund Amount)的幣別照 T3 的共通規則,用這張退稅單的 `Currency`。Factory、Invoice Date 與轉艙列的原進倉 CAP# 不是快照的欄位,是用發票號即時查出來的(第 4 點第 2 步)。
    - 附件區可以上傳、瀏覽、下載出口報關文件與提單;附件掛在 BOL 底下,同一張 BOL 作廢後重建的新單看到的附件還在。
-3. **資料範例**(示意):退稅單 100、三張發票 Status 都是 1 → 排除其中一張 → 那張 Status 變 −1,Factory Amount 與應退稅額只算剩下兩張,退稅單仍是 100;恢復 → Status 回 1,金額回到原值。
+3. **資料範例**(示意):退稅單 100、三張發票 `Status` 都是 1,表格的狀態都顯示納入。其中一張後來不再符合 §2.4(例如發票狀態不再是 `Closed`)→ 重算後那張 `Status` 變 −1、狀態顯示不符合條件,Factory Amount 與應退稅額只算剩下兩張,退稅單仍是 100。
 4. **要改的地方**:
    1. 前提:T3 完成。
    2. 後端 `TaxRefundInvoiceRepository.GetByRefund(refundUID)`:快照表沒有工廠、發票日、原進倉 CAP#(§2.2),這裡每次查詢即時取:
       - 快照以 `C_PM_TaxRefund_Invoice.INV_NO = PO_INVOICE_HEADER.INV_NO` LEFT JOIN `PO_INVOICE_HEADER`,取工廠 `VENDOR_NO`、工廠名稱 `VENDOR_NAME`、發票日 `INVOICE_DATE`。`INV_NO` 是 `PO_INVOICE_HEADER` 的主鍵,一列快照只會串到一列,列數不會變多。
       - 再以那張發票的 `PO_INVOICE_HEADER.BOL_NO = PO_BOL.BOL_NO` LEFT JOIN `PO_BOL` 取 `EXPORT_REFERENCE`。`SourceType 1` 的列,這個值就是原進倉 CAP#,回傳給畫面;`SourceType 0` 的列串到的是這張出口 BOL 自己,不用回傳。
-   3. 後端 `TaxRefundService.GetDetail(refundUID)`:退稅單欄位(含 `Currency`)加發票清單,另帶「可否排除」的旗標(只有 100 可以)。
+   3. 後端 `TaxRefundService.GetDetail(refundUID)`:退稅單欄位(含 `Currency`)加發票清單(含 `Status` −1 的列)。
    4. 後端 `TaxRefundService.UpdateRemark(refundUID, remark)`:作廢以外都可以;不檢查凍結。
    5. Controller:`POST TaxRefund/Detail`、`POST TaxRefund/UpdateRemark`。
-   6. 前端明細:用對話框或另一個路由都可以,以樣本專案現有的明細呈現方式為準。發票表格唯讀;轉艙的發票列另顯示原進倉 CAP#;按鈕 Exclude/Include(只有 100 顯示)、Save Remark。
+   6. 前端明細:用對話框或另一個路由都可以,以樣本專案現有的明細呈現方式為準。發票表格唯讀;轉艙的發票列另顯示原進倉 CAP#;按鈕只有 Save Remark。
    7. 附件:怎麼做由 Will 決定(Steve 定案),本文只列要求與參考資訊。
       - 要求:退稅單可以上傳、瀏覽、下載兩類文件:出口報關文件、提單。附件掛在 BOL(`BOL_NO`)底下,不掛在退稅單 UID;檔案類型至少支援 PDF 與圖片。
       - 參考〔代理,除標明者外沒有逐行複核〕:PBSC Web API 不直接寫附件的表,而是呼叫 PBSC 站台的 SOAP 服務 `CAPAttachService.asmx`(Connected Service 在 `PBSC.CAP.WebApi\Connected Services\cap.pbsc.attachments\`;服務端是 `D:\Source Code\WEB\ProductionPBSC\App_Code\services\CAPAttachService.cs` 與 `D:\Source Code\WEB\ProductionPBSC\App_Code\Model\B\BQ\CustomPredecralationFileMgr.cs`,這三個位置存在已確認)。附件資料在 `CAPAttachment`(以 ApplicationType、DataType、SourceID 指到所屬資料)與 `CAPFiles`(實體檔),檔案存在 PBSC 網站主機的磁碟。下載與作廢是通用的;上傳是每種附件各寫一支,新增一種附件要 Web API 與 PBSC 站台兩邊都改。
@@ -733,10 +743,11 @@ SQL 腳本:
    - 附件不要掛在退稅單 UID;掛 BOL,之後其他模組看同一票文件時不必經過退稅單。
    - 不做整包下載(§2.8 #10)。
    - 不做留言頁籤,先只用備註欄(§2.8)。
+   - 不做排除、恢復發票的按鈕:發票納不納入由建單與重算依 §2.4 判斷(T2)。
    - 不要在快照表另存工廠、發票日、原進倉 CAP#:這三個值都能用 `INV_NO` 串 `PO_INVOICE_HEADER` 取得(§2.2),多存一份就多一處要同步。
 6. **怎麼測**:
    1. 開一張草稿明細 → 發票張數與清單的 Invoice Count 一致;每一列的 Factory、Invoice Date 與 `PO_INVOICE_HEADER` 同一個 `INV_NO` 的 `VENDOR_NAME`、`INVOICE_DATE` 相同。有轉艙列的單(T2 怎麼測第 6 步那一張)→ 轉艙列顯示的原進倉 CAP# 與 T2 怎麼測第 6 步 SQL 的 `InCapNo` 相同。
-   2. 草稿排除一張發票 → Factory Amount 與應退稅額變小,那張發票的 `Status` 是 −1、其他是 1,退稅單仍是 100;恢復後回到原值。400 的單看不到 Exclude 按鈕,直接呼叫 `POST TaxRefund/ExcludeInvoice` 也回失敗訊息:
+   2. 明細沒有 Exclude、Include 按鈕。用 SQL 暫時把草稿某張快照發票的 `Status` 改成 −1(CAPBARBELL(DEV))→ 重開明細,那一列的狀態顯示不符合條件,Factory Amount 與應退稅額不變(還沒重算);回 BOL 清單對這張單 Recalculate → 那張發票仍符合 §2.4,`Status` 回到 1(T2 怎麼測第 13 步)。查詢:
       ```sql
       -- CAPBARBELL(DEV)
       SELECT T.Status, T.FactoryAmount, T.RefundAmountExpected, TI.INV_NO, TI.Status AS InvoiceStatus
@@ -758,7 +769,7 @@ SQL 腳本:
    2. `TaxRefundCloseRepository`:`GetLatestClosingDate(exportCompany)`(這家出口公司最大的 `ClosingDate`,也就是 `MAX(ClosingDate)`;一列都沒有就回 NULL。`C_PM_Close` 沒有狀態欄,不用加狀態條件);`Create(entity)`。
    3. `TaxRefundCloseService.Create(exportCompany, closingDate)`:開頭檢查 `IsManager()`,沒有角色回失敗訊息;新的關帳日一定要晚於目前最新關帳日,否則回失敗訊息。
    4. `TaxRefundCloseService.CheckFrozen(exportCompany, DateTime? postDate)`:`postDate` 是 NULL 或公司沒有關帳紀錄 → 通過;`postDate <= 最新關帳日` → 不通過,訊息「已關帳到 {關帳日},不能異動 {postDate} 的資料」;其他 → 通過。用 `<=`,關帳日當天也擋。
-   5. 在 T2、T4 已寫的方法(建單、`Recalculate`、`ExcludeInvoice`)開頭呼叫 `CheckFrozen`,歸屬日傳 NULL;之後 T7、T9 新寫的方法依 §2.7 傳日期;改備註不檢查(§2.7)。所有方法都走這一個檢查,日後歸屬日規則改了只改這裡。
+   5. 在 T2、T4 已寫的方法(建單、`Recalculate`)開頭呼叫 `CheckFrozen`,歸屬日傳 NULL;之後 T7、T9 新寫的方法依 §2.7 傳日期;改備註不檢查(§2.7)。所有方法都走這一個檢查,日後歸屬日規則改了只改這裡。
    6. Controller:`POST TaxRefund/Close/Latest`、`POST TaxRefund/Close/Create`。
    7. 前端:工具列加 Closing 按鈕與對話框(顯示目前關帳日、日期欄、Save);依 `InitialOption` 的 `IsManager` 決定顯不顯示。
 5. **不要做的事**:
@@ -776,7 +787,7 @@ SQL 腳本:
       SELECT ExportCompany, MAX(ClosingDate) AS LatestClosingDate FROM C_PM_Close GROUP BY ExportCompany;
       ```
       → 第一段 NBCP-E 只有 2026-10-31 一列;DJCP-E 沒有資料(別家不受影響)。第二段 NBCP-E 是 2026-10-31,與 Closing 視窗顯示的關帳日相同。
-   3. 對 NBCP-E 的草稿做重算、排除發票 → 照常成功(歸屬日 NULL)。
+   3. 對 NBCP-E 的草稿做重算 → 照常成功(歸屬日 NULL)。
    4. T7、T9 的測試裡各有一條「歸屬日在關帳日以前被擋」的情況,而且是直接打 API 測,不經過畫面。
 7. **背景**:凍結放在 Service、不依賴 AP 的關帳,是 Phase 5 文件 §七的設計,搬到 PBSC 後邏輯不變。補登時歸屬日落在已關帳月擋下、關帳限 `Tax Refund Manager`(§2.8 #19,待確認 CheckList 第 56 項);日後要改掛開放月,只改 `CheckFrozen` 與呼叫端傳入的日期。
 
@@ -789,6 +800,7 @@ SQL 腳本:
    - 點明細筆數,展開這個批次的申報表逐列資料,欄位依序:序号、关联号、进货凭证号、出口报关单号、CAP#、计税金额(幣別)、退税率%、可退税额(幣別)、實際退稅金額(幣別)、差異(幣別)、出口日期、美元离岸价(US$)、开票日期、商品名称。美元离岸价是申報表上的美元欄位,固定標 US$,不跟著幣別變。表頭不換行;明細區固定高度、預設看得到約 6 列,上下左右都可捲動,往下捲時表頭固定。
    - CAP# 由系統依報關單號帶出,唯讀;帶不出時(§2.3 代碼 0 以外)是輸入框。輸入後系統立刻檢查:通過綠框;不通過紅框,並提示原因(例如「CAP# 不存在,或不屬於所選 Company 的出口公司」)。同一個報關單號的各列一起套用。
    - 退稅單的幣別跟申報表不同時不能對應(§2.3 代碼 7):系統帶出的 BOL 是這種情況 → 那一列的 CAP# 是輸入框,提示「退稅單幣別(USD)與申報表幣別(RMB)不同,不能對應」;使用者輸入的 CAP# 是這種情況 → 紅框,同樣的提示。括號裡帶出實際的兩個幣別。還沒有退稅單、確認時會補建的 BOL,用補建會得到的幣別比,提示相同。
+   - 對到的 BOL 裡有應退稅額算不出來的(§2.4:取不到退稅率、取不到增值稅率、BOL 沒有 B/L Date)→ 視窗下方列出這些 BOL 的 CAP# 與原因。只提醒,不擋確認入帳;入帳後這張單的差異是空白。還沒有退稅單、確認時會補建的 BOL,用補建會得到的結果判斷。
    - 視窗下方:寧波格式列出每個批次檔案的纳税人名称,看起來跟所選 Company 不是同一家時標紅,只提示、不擋;天津格式的檔案沒有纳税人名称,這一處改顯示「不做公司比對,寫錯公司由 CAP# 檢查擋下」。各批次的錯誤也列在這裡。
    - 視窗顯示目前的差異容許值,帶幣別:依所選出口公司與申報表的幣別,取今天生效的那一筆參數(§2.9)。查不到時顯示「尚未設定退稅參數」並帶出幣別,這個視窗的差異不上底色。
    - 有錯誤的檔案或批次不能確認:
@@ -854,6 +866,7 @@ SQL 腳本:
       - 版面相符的檔,用對應格式的讀檔類別(第 5 步)讀出來;`DeclFormat` 填這次用的格式,`Currency` 填這個讀檔類別的 `Currency`。`DiffTolerance` 用 `TaxRefundService.GetCurrentParam(exportCompany, 這個 Currency)`(T3)取那一筆的容許值,查不到是 NULL;前端用它顯示容許值、算 §2.9 第 3 條的底色,NULL 時顯示提示、不上底色。
       - 依 (DeclareYearMonth, BatchSeq) 分組;做第 2 點列的檢查(天津格式的「出口明細退税额 = 同一個关联号進貨明細可退税额加總」在這裡做)。
       - 進貨明細每列用关联号找出口明細 → 報關單號前 18 碼 → 第 6 步:查不到 1、多張 BOL 2;只有一張 → 第 8 步(`declCurrency` 傳這個批次的 `Currency`)。帶出的 CAP# 取那張 BOL 的 `EXPORT_REFERENCE`;來源是以前使用者輸入的,`MatchMethod` 記 1。
+      - 對應結果是 0 的 BOL 裡,應退稅額算不出來的列進回應的提醒清單(BOL_NO、CAP#、原因):有退稅單的看 `RefundAmountExpected` 是不是 NULL;沒有退稅單的看 `CreateOne` 檢查部分算出來的結果。提醒不改對應結果,也不擋 T7 的確認。
    10. `TaxRefundBatchService.CheckCapNo(exportCompany, capNo)` → 對應結果、BOL_NO 與訊息:CAP# 用 `GetBOLNoByCapNo` 找;找不到回「CAP# 不存在」;多張回「CAP# 對到多張 BOL」;一張 → 第 8 步。第 8 步要的 `declCurrency` 由後端自己取:用 `GetCurrentDeclFormat(exportCompany)`(T3)找到這家公司的格式,再讀對應讀檔類別的 `Currency`;不由前端傳。
    11. Controller:`POST TaxRefund/Declaration/Preview`,以 multipart/form-data 收檔,寫法照 `PBSC.CAP.WebApi\Controllers\ContainerArrangementController.cs` 第 380-425 行〔查證〕(`[DisableRequestSizeLimit]`、從 `Request.Form` 與 `Request.Form.Files` 讀)。表單欄位帶 `exportCompany`。副檔名限 .xls、.xlsx。`POST TaxRefund/Declaration/CheckCapNo`(JSON)。
    12. 前端:選 Company 後呼叫 `POST TaxRefund/DeclFormat/List`(T3;回應另帶今天生效的那一筆),在上傳按鈕旁顯示申報表格式。工具列的上傳按鈕(`<input type="file" multiple>`),選檔後以 `FormData` 呼叫第 11 步,把結果顯示在「申報表匯入」對話框;明細表格、CAP# 輸入框(離開欄位時呼叫 `CheckCapNo`,結果套用到同一個報關單號的各列)。**選到的檔案物件留在前端的狀態裡**,T7 確認時要連同使用者填的欄位再送一次(後端不保留上傳的檔案)。
@@ -893,6 +906,7 @@ SQL 腳本:
        - 確認時要補建的 BOL:用單元測試、假資料測,不改 DEV 的工廠發票。直接呼叫第 4 點第 8 步的 `TaxRefundCurrencyHelper.CheckDeclarationCurrency`:補建會得到 `USD`、申報表是 `RMB`(`refundCurrency` 給 `USD`、`declCurrency` 給 `RMB`)→ 代碼 7,原因文字「退稅單幣別(USD)與申報表幣別(RMB)不同,不能對應」;兩個都給 `RMB` → 通過。整張 BOL 的納入發票都是 `USD` 時補建會得到 `USD`,已在 T2 怎麼測第 12 步測過。DEV 上只看正常的情況:輸入一張還沒有退稅單、有可納入工廠發票的 NBCP-E BOL 的 CAP# → 綠框,標示確認時會補建(同第 6 步)。
        - 預覽的回應裡,批次的 `Currency` 是 `RMB`;視窗的金額欄名帶 ¥。
    15. 差異容許值:視窗顯示的容許值是 NBCP-E、`RMB` 今天生效那一筆的值(T2 怎麼測第 1 步放的是 7),帶 ¥;預覽的回應裡,批次的 `DiffTolerance` 是同一個值。用 SQL 把那一筆暫時改成 `Status = 0`(CAPBARBELL(DEV))再預覽 → `DiffTolerance` 是 NULL,視窗顯示「尚未設定退稅參數:RMB」;測完改回 `Status = 1`。
+   16. 算不出應退稅額的提醒:挑一張預覽會對到的 NBCP-E 草稿,用 SQL 暫時把它的 `RefundAmountExpected` 改成 NULL(CAPBARBELL(DEV))→ 預覽視窗下方列出它的 CAP#,CAP# 那一格照常通過、可以確認;測完改回。
 7. **背景**:申報表的金額是人民幣、退稅單的幣別依發票,兩邊不同時不能對應,是 Steve 定的做法(§2.5、§2.8)。申報表格式依出口公司、天津格式的讀法與格式不符的提示,照 Steve 確認過的互動雛型與 Rita 提供的天津原檔(§2.5、§2.8)。上傳流程與明細欄位照 Steve 確認過的互動雛型 `D:\Claude Cowork\BQL\Payment Mgmt\docs\雛型-退稅入帳登錄.html`(出口公司必選、多選上傳、同批次兩張表合成一列、申報年月與申報批次分兩欄、明細可展開、CAP# 帶不出時輸入並檢查、容許值)。CAP# 的檢查條件「存在、而且屬於所選 Company 的出口公司」是 Steve 定的;輸入的 CAP# 要存下來,怎麼讓下次直接帶出是本包先照做的預設(§2.8)。報關單號對回 BOL 的路徑是 Phase 5 文件 §十 #20 已定的方向;搬到 PBSC 後整條路徑都在同一個庫。容許值與底色是老闆指定的原則(會議紀錄 `D:\Claude Cowork\BQL\Payment Mgmt\Recap.docx`;Phase 5 文件 §2.7 R2、R3):會議說 1 美元;退稅單的金額跟著發票的幣別(目前三家都是人民幣),所以參數依出口公司與幣別各存一筆,金額的單位就是那一筆的幣別(§2.8 #21)。上傳視窗還沒有退稅單可看,容許值用申報表的幣別取(§2.9)。
 
 ### T7 確認入帳登錄:逐列實際退稅金額、申報日與入帳日、建立申報批次
@@ -912,12 +926,12 @@ SQL 腳本:
      - 批次 `DeclaredAmount` 5,412,856.22、`ReceivedAmount` 5,412,855.57。批次的其他 BOL 不受影響。
 4. **要改的地方**:
    1. 前提:T2、T5、T6 完成。
-   2. `TaxRefundService.RegisterRefund(refundUID, batchUID, declarationDate, receivedDate, declaredAmount, actualAmount, exportDate, conn, trans)`:只限 100;寫 `BatchUID`、`DeclarationDate`、`DeclaredRefundAmount`、`ActualRefundDate`、`ActualRefundAmount`、`DifferenceAmount = ActualRefundAmount − RefundAmountExpected`、`ExportDate`(對到明細中最早的出口日期);狀態 → 400。只給 `TaxRefundBatchService` 在它的交易裡呼叫,不開成端點。
+   2. `TaxRefundService.RegisterRefund(refundUID, batchUID, declarationDate, receivedDate, declaredAmount, actualAmount, exportDate, conn, trans)`:只限 100;寫 `BatchUID`、`DeclarationDate`、`DeclaredRefundAmount`、`ActualRefundDate`、`ActualRefundAmount`、`DifferenceAmount = ActualRefundAmount − RefundAmountExpected`(應退稅額是 NULL 時差異存 NULL,照樣入帳,§2.4)、`ExportDate`(對到明細中最早的出口日期);狀態 → 400。只給 `TaxRefundBatchService` 在它的交易裡呼叫,不開成端點。
    3. `TaxRefundBatchService.RegisterBatches(input, files)`。input:出口公司;每個批次一組:申報年月、申報批次、申報日、入帳日、使用者輸入的 CAP#(報關單號 18 碼 → CAP#)、改過的實際退稅金額(关联号 + 序号 → 金額;沒給的等於可退税额)。
       1. 重跑 `Preview`,套上使用者輸入的 CAP#,逐個重跑 `CheckCapNo`(查詢都在開交易之前做完)。批次有錯誤、已存在,或還有列不是對應結果 0 → 這個批次回失敗訊息。退稅單幣別跟申報表不同(§2.3 代碼 7)也在這裡被擋,訊息同 T6。
       2. 申報日、入帳日都必填;申報日或入帳日晚於伺服器今天的日期 → 這個批次回失敗訊息「申報日、入帳日不能晚於今天({今天})」(等於今天可以;今天由後端自己取伺服器日期,不採用前端送來的值,§2.9);入帳日不能早於申報日。三項依這個順序檢查。
       3. `CheckFrozen(申報日)`、`CheckFrozen(入帳日)`(§2.7)。
-      4. 一個批次一個交易(§2.10):標了 `WillCreateRefund` 的 BOL 先用 T2 的 `CreateOne` 補建;補建出來的退稅單 `Currency` 跟這個批次申報表格式的幣別(T6 第 4 點第 5 步)不同(比較呼叫 T6 第 4 點第 8 步的 `CheckDeclarationCurrency`)→ Rollback,這個批次回失敗訊息「退稅單幣別({退稅單幣別})與申報表幣別({申報表幣別})不同,不能對應」(第 1 步重跑預覽時已經擋過一次,這裡再比一次,是防預覽之後工廠發票被改)→ 新增批次(Status 1;`DeclFormat` 存這次預覽取到的格式;`TaxpayerName` 寧波格式存檔案表頭的值、天津格式存 NULL;`DeclaredAmount` = 明細可退税额加總;`ReceivedAmount` = 各列實際退稅金額加總;`ExpectedAmount` = 對到的退稅單應退稅額加總)→ 寫入明細(含 `ActualRefundAmount`、`BOL_NO`、`MatchMethod`)→ 依 BOL 分組,每張單呼叫 `RegisterRefund`(申報退稅額 = 名下各列可退税额加總;實際退稅額 = 名下各列實際退稅金額加總。入帳當下還沒有補款;之後的補款由 T10 加進實際退稅額)→ Commit。任何一步不通過就 Rollback,這個批次整批不寫。
+      4. 一個批次一個交易(§2.10):標了 `WillCreateRefund` 的 BOL 先用 T2 的 `CreateOne` 補建;補建出來的退稅單 `Currency` 跟這個批次申報表格式的幣別(T6 第 4 點第 5 步)不同(比較呼叫 T6 第 4 點第 8 步的 `CheckDeclarationCurrency`)→ Rollback,這個批次回失敗訊息「退稅單幣別({退稅單幣別})與申報表幣別({申報表幣別})不同,不能對應」(第 1 步重跑預覽時已經擋過一次,這裡再比一次,是防預覽之後工廠發票被改)→ 新增批次(Status 1;`DeclFormat` 存這次預覽取到的格式;`TaxpayerName` 寧波格式存檔案表頭的值、天津格式存 NULL;`DeclaredAmount` = 明細可退税额加總;`ReceivedAmount` = 各列實際退稅金額加總;`ExpectedAmount` = 對到的退稅單應退稅額加總,NULL 的不計)→ 寫入明細(含 `ActualRefundAmount`、`BOL_NO`、`MatchMethod`)→ 依 BOL 分組,每張單呼叫 `RegisterRefund`(申報退稅額 = 名下各列可退税额加總;實際退稅額 = 名下各列實際退稅金額加總。入帳當下還沒有補款;之後的補款由 T10 加進實際退稅額)→ Commit。任何一步不通過就 Rollback,這個批次整批不寫。
       5. 一次上傳好幾個批次時,各批次各自一個交易;回應逐批列出成功或失敗原因。全部成功才關視窗;有失敗的,成功的批次從視窗拿掉,失敗的留在視窗並顯示原因。
       6. 明細一千多列,用 Dapper 對清單執行同一句 INSERT(帶同一個 `trans`)即可;`ProductName` 的參數指定 `DbType.String`。
    4. Controller:`POST TaxRefund/Declaration/Confirm`(multipart:檔案加上 input 的 JSON 欄位,寫法同 T6 第 11 步)。
@@ -1081,7 +1095,7 @@ SQL 腳本:
       → 批次 −1、明細列數不變;那些單是 100、`BatchUID` 等欄位是 NULL、撤回紀錄有值。
    4. 同批次重新上傳 → 預覽不再顯示「已存在」,可以再確認入帳。
    5. 凍結:Closing 設 2026-10-31 → 以 Postman 直接對申報日 2026-10-23 的批次呼叫 `Batch/Void` → 被擋;100 的單 Void → 可以。
-   6. 不該變的:只有 `Tax Refund User` 的帳號仍可查詢、補建、排除發票、上傳申報表與確認入帳。
+   6. 不該變的:只有 `Tax Refund User` 的帳號仍可查詢、補建、上傳申報表與確認入帳。
    7. 有效補款擋作廢批次(T10 完成後補測,步驟在 T10 怎麼測第 8、10 步):批次裡有一張單還有有效補款 → `Batch/Void` 回失敗訊息,訊息裡有那張單的 CAP#,批次與單的狀態不變;把補款都取消後再作廢 → 成功。
 7. **背景**:只有還沒入帳的單能作廢,是待確認 CheckList 第 57 項的定案(沒有「發票到齊」200 這個狀態,還沒入帳的單就是 100);原本的「不退稅轉內銷」狀態 Steve 決定拿掉,永遠不會退稅的 BOL 用作廢加備註排除(§2.3)。批次整批作廢取代單張撤回,是照 demo 模型(申報與入帳一次登錄)的結果(§2.8 #14)。權限用 PBSC 的角色,是因為功能搬到 PBSC(架構調整結論 §1 第 9 條)。
 
@@ -1271,13 +1285,13 @@ SQL 腳本:
 ## 6. 完成標準
 
 1. DEV 的 CAPBARBELL 有八張表,`C_PM_TaxRefund_DeclFormat` 有三家出口公司的初值;`C_PM_TaxRefund.Currency` 與 `C_PM_TaxRefund_Param.Currency` 都是 varchar(30),`C_PM_TaxRefund_Param` 的唯一索引是 `(ExportCompany, Currency, EffectiveFrom)`、篩選條件 `Status = 1`;`dotnet build PBSC.CAP.WebApi.sln` 0 錯誤;`GET TaxRefund/InitialOption` 回應正常(T1)。
-2. T2 怎麼測第 2 步所選月份的 NBCP-E BOL 補建後,每張有納入工廠發票的 BOL 有且只有一張沒作廢的退稅單;沒有工廠發票的 BOL、免費樣品訂單沒有退稅單;快照的發票金額與用發票明細重算的結果一致;退稅單的 `Currency` 是納入發票的幣別,程式沒有寫死人民幣,同一張 BOL 的納入發票有兩種幣別時不建單、略過原因是「發票幣別不一致」,整張都是別種幣別時照樣建單(幣別的判斷是不碰資料庫的純方法,這幾種情況用假資料的單元測試確認、全部通過,沒有為了測試去改 DEV 的 `PO_INVOICE_HEADER`;測試程式放在哪裡已在完成回報說明);退稅率逐品項取;轉艙 BOL 用原進倉工廠的金額,單價跟一般發票一樣乘原進倉工廠發票的 `Ref_Exchange_Rate`,快照的 `INV_NO` 是原進倉工廠發票的發票號,用它串得到原進倉 CAP#;T2 怎麼測第 4 步比對的 CAP# 的 R、S、T、Z 與 Excel 一致,查不到付款條件的單是 NULL 且有警示(T2、T3)。
+2. T2 怎麼測第 2 步所選月份的 NBCP-E BOL 補建後,每張有納入工廠發票的 BOL 有且只有一張沒作廢的退稅單;沒有工廠發票的 BOL、免費樣品訂單沒有退稅單;快照的發票金額與用發票明細重算的結果一致;退稅單的 `Currency` 是納入發票的幣別,程式沒有寫死人民幣,同一張 BOL 的納入發票有兩種幣別時不建單、略過原因是「發票幣別不一致」,整張都是別種幣別時照樣建單(幣別的判斷是不碰資料庫的純方法,這幾種情況用假資料的單元測試確認、全部通過,沒有為了測試去改 DEV 的 `PO_INVOICE_HEADER`;測試程式放在哪裡已在完成回報說明);退稅率逐品項取;轉艙 BOL 用原進倉工廠的金額,單價跟一般發票一樣乘原進倉工廠發票的 `Ref_Exchange_Rate`,快照的 `INV_NO` 是原進倉工廠發票的發票號,用它串得到原進倉 CAP#;T2 怎麼測第 4 步比對的 CAP# 的 R、S、T、Z 與 Excel 一致,查不到付款條件、取不到退稅率或增值稅率的 BOL 照樣有退稅單,算不出來的欄位是 NULL 且有警示,不在略過清單;重算時每張發票照目前的條件重判,沒有手動排除發票的功能(T2、T3、T4)。
 3. 出口起算付款日用的是與 C 共用的計算類別,本包沒有另一份算法(T2)。
 4. `TaxRate` 或 `Default4ERAD` 改了以後,已入帳(400)的退稅單退稅率與應退稅額不變。改工廠付款條件後,已入帳(400)的退稅單付款天數、出口起算付款日、預計退稅日不變;草稿要到重算或再補建一次同區間時才會跟著變(T2)。
 5. 從 PBSC 選單 C → C.Accounting 可以進到退稅頁,只有兩個退稅角色看得到;明細的工廠、發票日、轉艙列的原進倉 CAP# 是用 `INV_NO` 串 `PO_INVOICE_HEADER` 即時取的,`C_PM_TaxRefund_Invoice` 沒有這三個欄位;出口報關文件與提單可以上傳、下載,掛在 BOL 底下(T3、T4)。
 6. 查詢頁三層與上傳預覽照 §2.9 上底色:延遲整列、入帳晚了的日期格、超過容許值的差異格;容許值與延遲天數依出口公司與幣別取今天生效的那一筆(上傳預覽用申報表的幣別),查不到時那個幣別不上底色並提示「尚未設定退稅參數」;參數視窗的列出、新增、修改都帶幣別,同公司同幣別同生效日不能重複新增。各畫面金額欄的幣別依退稅單的 `Currency`(上傳視窗依申報表格式的幣別)顯示,人民幣顯示 ¥、其他顯示幣別代碼,畫面與程式沒有寫死 ¥(T3、T4、T6、T7、T8、T10)。
 7. 關帳只有 `Tax Refund Manager` 能做;`C_PM_Close` 沒有狀態欄,最新關帳日是這家出口公司最大的 `ClosingDate`;申報日或入帳日在關帳日當天與以前的入帳登錄、作廢批次在 Service 被擋,直接打 API 也一樣;沒關帳的月份不受影響(T5、T7、T9)。
-8. 寧波的 202609 001 原檔可上傳預覽,金額與筆數同 §2.5;天津原檔也可上傳預覽,金額與筆數同 §2.5;選錯格式(寧波公司上傳天津檔、天津公司上傳寧波檔)與沒設定格式都會被擋;改過報關單號的測試檔能自動帶出 CAP#;帶不出的可以輸入 CAP#,不存在或別家公司的被擋;退稅單幣別跟申報表不同的也被擋(§2.3 代碼 7),還沒有退稅單、確認時要補建的 BOL 用補建會得到的幣別比(這一種用假資料的單元測試確認);讀檔用哪個套件的實測結果已回報(T6)。
+8. 寧波的 202609 001 原檔可上傳預覽,金額與筆數同 §2.5;天津原檔也可上傳預覽,金額與筆數同 §2.5;選錯格式(寧波公司上傳天津檔、天津公司上傳寧波檔)與沒設定格式都會被擋;改過報關單號的測試檔能自動帶出 CAP#;帶不出的可以輸入 CAP#,不存在或別家公司的被擋;退稅單幣別跟申報表不同的也被擋(§2.3 代碼 7),還沒有退稅單、確認時要補建的 BOL 用補建會得到的幣別比(這一種用假資料的單元測試確認);對到的 BOL 應退稅額算不出來時,預覽列出提醒、不擋確認入帳;讀檔用哪個套件的實測結果已回報(T6)。
 9. 申報日、入帳日、CAP# 缺一不能確認入帳;申報日或入帳日晚於今天(伺服器日期)也不能確認,直接打 API 也被擋,等於今天可以;批次的明細可退税额合計 = 批次的申報退稅額(寧波格式另外等於表頭「申报退税额」)、批次記下上傳時用的申報表格式、各列實際退稅金額合計 = 批次入帳金額;每張 BOL 的申報退稅額與實際退稅額 = 名下明細加總(入帳當下;之後登錄的補款另外加進實際退稅額,第 15 條),差異 = W − S、只落在那張 BOL;400 的單都有批次;退稅單(含確認時補建出來的)幣別跟申報表不同時不能確認,直接打 API 也被擋(補建出來的那一種用假資料的單元測試確認),一個批次裡的單都是申報表格式的那個幣別;確認中途不通過時那一批整批不寫(T7)。
 10. 查詢頁的月份列、合計列、第二層申報列金額與 SQL 加總一致;月份列、合計列與工具列的合計文字依幣別分開,不同幣別沒有加在一起,只有一種幣別時合計只有一組;歸月用會計月份,沒有對照的月份標「暫用日曆月」;年度起訖、Non-Zero 篩選正常;點報關數能開 BOL 清單;底色照 §2.9 第 5 條(T8)。
 11. 作廢只限 100;作廢批次只有 `Tax Refund Manager` 能做,沒有角色的帳號直接打 API 也被擋;作廢批次後單據回到 100、留撤回紀錄,可以重新上傳同一批次(T9)。
@@ -1294,6 +1308,7 @@ SQL 腳本:
 - 工廠到票日期(Excel AA 欄)的登錄與儲存:工作包 F(存在 AP 的工廠發票層);AA 欄的查詢是 C 包。本包不存、不填、不顯示到票日。
 - 工廠 claim(CR-FACTORY、DR-FACTORY)的退稅:不納入(§2.8)。
 - 工廠發票一關帳就自動建退稅單:這期只做查詢頁的補建按鈕(§2.8 #18)。
+- 手動排除、恢復發票:不做。哪些發票納入只看 §2.4 的條件,由建單與重算判斷(T2)。
 - 備查文件整包下載(#10)、上線前的 Excel 退稅紀錄匯入(#16,舊資料留在 Excel)、待申報與逾期提醒(使用者不會在申報當下進系統)、留言頁籤。
 - 申報後再補登入帳、入帳後手動指定 BOL 或重新比對、單張撤回申報或入帳、不退稅轉內銷狀態:使用者收到退稅款才上傳,申報與入帳一次登錄;登錄錯了作廢批次重來,不退稅的 BOL 用作廢(T9)。入帳後稅局補退的款項用補款登錄(T10),不重新上傳申報表;補款不能修改,登錄錯了取消後重新新增。
 - 會計分錄與會計系統輸出(含差異沖銷、Journal Export):本包不做,退稅只做登錄與追蹤。差異原因代碼也不做(會計已答)。
@@ -1307,6 +1322,14 @@ SQL 腳本:
 <!-- 以下為附錄:修訂紀錄。交付版可自此截斷。 -->
 ## 附錄. 修訂紀錄
 
+- 2026-12-02 14:30:依 Will〈T1、T2 完成回報與提問〉第四節改寫(Steve 2026-12-02 在退稅討論對話逐項決定,同日同意本包的改法)。提問檔:`D:\JIRA\【PBSCC-6714】Payment Mgmt -Tax Refund\Others\20261202_T1T2完成與提問\T1T2完成與提問.md`。
+  - 資料不全照樣建單並提醒:原本「BOL 缺 B/L Date」「取不到退稅率」是略過原因(T2 第 4 點第 8 步),和 §2.4「查不到付款條件存 NULL」的做法不一致;改成一律照建單,算不出來的欄位存 NULL(§2.4)。Will 另外加的略過原因「取不到增值稅率」同樣改成照建單;「BOL 缺出口公司」不寫進規格(Steve:不會發生),防護留不留由 Will 決定。`TaxDivisor`、`RefundAmountExpected`、發票快照的 `RefundAmount` 改成可以是 NULL(§2.2)。提醒放兩處:BOL 清單警示色(§2.9 第 4 條、T3)、上傳申報表預覽的提醒清單(T6),都不擋入帳。草稿重算時補上值,入帳後不補。
+  - 拿掉手動排除:刪 `TaxRefundService.ExcludeInvoice` 與 `POST TaxRefund/ExcludeInvoice`(T2 的 Controller 由三支改兩支)、T4 的 Exclude/Include 按鈕與「可否排除」旗標;§1、§2.3 狀態表、§2.7、T5、T9、§6、§7 提到排除發票的地方一起改。重算改成每張發票照目前條件重判,符合是 1、不符合是 −1(原寫法:使用者手動排除的維持排除)。理由:手動排除來自早期設計稿(Phase 5 做法 B,還有到票日的那一版),沒有業務依據。
+  - 把 Will 自行決定、Steve 同意的做法寫進規格:轉艙同一張原進倉 PO 加同一個品項對到多張原進倉工廠發票,原進倉 CAP# 與換算後單價都相同時取發票號最小的一張(T2 第 4 點第 4 步);`Default4VAT`、`Default4ERAD` 的換算與查不到時是 NULL、同一天兩筆 `TaxRate` 取 `StartDate` 最晚的一筆(§2.4)。增值稅率的日期與 `Default4ERAD` 取執行當天,工作包 D §2.2 原本就這樣寫,這次只在本文點明。
+  - 訊息用英文(§2.10):和現有 Web API 一致,用字由 Will 決定。
+  - 撰寫時補的預設,Steve 沒有逐項裁定:應退稅額是 NULL 時 `DifferenceAmount` 存 NULL、不套差異底色;加總時 NULL 的不計;退稅率與應退稅額都是 NULL 時畫面不顯示「多種」;B/L Date 是 NULL 時退稅率也當成取不到;任一張發票算不出應退稅額時,整張退稅單的應退稅額是 NULL。
+  - 影響:DEV 上 T1 已建的 `C_PM_TaxRefund`、`C_PM_TaxRefund_Invoice` 要把上面三個欄位改成可以是 NULL;T2 已做的 `ExcludeInvoice` 端點要刪。C 包報表的 S、X 欄遇到這種單會是空白。
+- 2026-12-02 14:23:唯一索引的名稱前綴由 `UX_` 改成 `IX_U_`,照公司的 .NET 撰寫規範(Steve 2026-12-02 定,Payment Mgmt 範圍全部一起改;原本的 `UX_` 是寫文件時自己取的,沒有依據;Will 在 PBSCC-6714 T1、T2 的提問指出)。本檔改的是§2.2、T1 的建表說明與測試:`IX_U_C_PM_TaxRefund_Param_Company_Cur_From`。DEV 已經用舊名建好的索引要改名。雲端硬碟的 Table Schema 同步修改。
 - 2026-12-01 18:51:拿掉到票日與退稅狀態 200(待確認 CheckList 第 11 項;Steve 2026-11-24 定到票日改存 AP 工廠發票層、由工作包 F 負責,2026-12-01 同意本包的改法清單)。
   - 狀態:退稅單剩 100 草稿、400 已退稅、0 作廢;100 入帳登錄直接到 400,作廢批次一律回 100。`TaxRefundStatusEnum` 拿掉 200(`InvoicesReceived`)。發票快照 `Status` 由「0 未到票、1 已到票、−1 排除」改成「1 納入、−1 排除」(`TaxRefundInvoiceStatusEnum`:`Included = 1`、`Excluded = −1`)。
   - 欄位:`C_PM_TaxRefund` 刪 `InvoicesAllReceivedOn`;`C_PM_TaxRefund_Invoice` 刪 `PaperInvoiceReceivedOn`。雲端硬碟的 Table Schema 同步修改。

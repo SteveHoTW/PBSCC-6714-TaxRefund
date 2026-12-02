@@ -1,6 +1,6 @@
 # PBSCC-6709 分工總表
 
-> 最後修訂:2026-12-01 15:36
+> 最後修訂:2026-12-02 14:23
 
 - 票號:主票 PBSCC-6709;子票 A=PBSCC-6710、B=PBSCC-6711、C=PBSCC-6712、D=PBSCC-6713、E=PBSCC-6714、會計清單與協調=PBSCC-6715;F(AP 到票日登錄)不另開子票,用主票 PBSCC-6709,靠分支名與包別 `F` 區分。新的 commit 訊息、程式註解、SQL 腳本的 `Refernce` 用各包子票號(F 用主票號加包別,§2.1);本資料夾與文件檔名用主票號。worktree 路徑 `D:\WT\PBSCB-XXXX\` 與開票前已做的 commit 訊息仍是暫用的 PBSCB-XXXX,不改。分支名:`PBSC.C.AP` 已改成正式票號(整合分支 `feature/PBSCC-6709`,各包分支 `PBSCC-6710`、`PBSCC-6713`;`PBSCC-6712`、`PBSCC-6714` 已不使用);C、E 做在 `PBSC.CAP.WebApi`,分支是 `feature/PBSCC-6712`、`feature/PBSCC-6714`;F 做在 `PBSC.C.AP`,分支 `PBSCC-6709-F-ReceivedDate`,開工時才建(工作包 F §3);`InvoiceImporter` 仍是 `feature/PBSCB-XXXX`、`PBSCB-XXXX-B`、`PBSCB-XXXX-D`。本文說「整合分支」時,指該 repo 的這一條。兩個 repo 都在 GitHub(組織 `bltwcp-cap`,private)。
 - 母方針(設計與決策紀錄;內容衝突時以它們為準,並回報 Steve):
@@ -237,7 +237,7 @@ AP 系統分五層:Models(資料類別)→ InterfaceLayer(介面)→ BLL(業務�
 | EndYearWeekNo | char(6) | 結束週次:這個會計月的最後一週(例:2026 年 1 月是 202552),由會計(Wendy)決定 |
 | CreatedOn / CreatedBy / ModifiedOn / ModifiedBy | | 資料腳本寫入時,`CreatedBy`、`ModifiedBy` 填提供日期的人,例如 `Wendy` |
 
-- `(PeriodYear, PeriodMonth)` 建唯一索引 `UX_C_PM_AccountingPeriod_Year_Month`。
+- `(PeriodYear, PeriodMonth)` 建唯一索引 `IX_U_C_PM_AccountingPeriod_Year_Month`。
 - 下列規則由 B 的資料腳本在寫入前檢查,不靠資料庫約束:StartDate 是週六、EndDate 是週五;相鄰兩個月首尾相接(後一個月的 StartDate = 前一個月的 EndDate 加 1 天),跨年也一樣;區間不重疊;兩個週次欄等於開始、結束日期用 `dbo.fn_getYearWeekNo` 算出的週次(腳本開頭 `SET DATEFIRST 7`,這個函式的結果會隨這個設定改變)。有一項不通過就整批不寫。週六到週五和 §2.5 的週次一致,所以一週不會被切到兩個月。
 - 月份在查詢時套用,不寫進別的表:會計月份是 Wendy 可以調整的參數,日期改了,其他資料不用重算。查某個會計月份的 BOL:`PO_BOL.BILL_OF_LADING_DATE >= StartDate AND PO_BOL.BILL_OF_LADING_DATE < DATEADD(DAY, 1, EndDate)`(B/L Date 是 datetime,結束端用「小於隔天」)。已知週次時:`@WeekNo BETWEEN StartYearWeekNo AND EndYearWeekNo`。
 - 由會計(Wendy)決定的是每個月的開始週次與結束週次,開始日期、結束日期由週次推出。維護:Wendy 每年提供 12 個月的開始與結束週次,用 B 的資料腳本寫入(工作包 B T7)。本期不做維護畫面。
@@ -421,6 +421,7 @@ DEV 共用:
 <!-- 以下為附錄:修訂紀錄。交付版可自此截斷。 -->
 ## 附錄. 修訂紀錄
 
+- 2026-12-02 14:23:唯一索引的名稱前綴由 `UX_` 改成 `IX_U_`,照公司的 .NET 撰寫規範(Steve 2026-12-02 定,Payment Mgmt 範圍全部一起改;原本的 `UX_` 是寫文件時自己取的,沒有依據;Will 在 PBSCC-6714 T1、T2 的提問指出)。本檔改的是§2.10 的 `IX_U_C_PM_AccountingPeriod_Year_Month`。工作包 B、D、E、F 的唯一索引同時改名。
 - 2026-12-01 15:36:工作包 F 的票號、分支、頁籤時機改成定案內容(Steve 2026-11-25～12-01 在 F 的討論中定,2026-12-01 同意改本表)。F 不另開子票、用主票 PBSCC-6709;分支 `PBSCC-6709-F-ReceivedDate`(原寫 `feature/<子票號>`)、上線分支 `release/PBSCC-6709-F-ReceivedDate`;資料夾開工時才建(原寫「子票開出後才建」);`APMgmt.aspx` 的入口頁籤(工作包 F T4)等 Steve 通知準備打包整合測試時才加(原寫「F 動手前先回報 Steve」)。改了抬頭的票號與範圍、§2.1(F 的資料夾一列、commit 訊息與註解格式補 F 的寫法)、§2.6、§4(上線分支補 F 的名稱)、§5 `APMgmt.aspx` 一列。工作包 C 讀的內容沒有變。
 
 - 2026-11-30 10:48:§2.11「付款天數」補一點:PBSCB-5739 上線時 `CAP_GET_INVOICE_FACTORY_HEADER` 會改讀 `vw_VendorPaymentTerm`,`ExportPaymentDateService` 要跟著改;現在照原寫法讀 `PO_VENDOR_RATES`。起因是 Will 2026-11-26 在 DEV 看到這支 SP 已經是新版(DEV 有 PBSCB-5739 還沒上線的修改)。Steve 2026-11-30 同意(Will 的回報在 `D:\JIRA\【PBSCC-6712】Payment Mgmt - 大胖子報表功能\Others\20261126_T6_CLAIM配對與Z付款條件來源\`)。

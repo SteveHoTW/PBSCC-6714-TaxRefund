@@ -1,6 +1,6 @@
 # PBSCC-6709 工作包D:SGMV 作為 PayBy 就位
 
-> 最後修訂:2026-11-25 09:03
+> 最後修訂:2026-12-02 14:23
 
 - 負責人:Steve
 - 交付階段:SGMV 作為付款公司(原 Phase 4)。T1、T3 已做完;T7 的腳本要補 5120 並重測;T2、T4、T5 照本版調整;T6 取消;T8 換成新的內容;T9 改成補寫已有的技術筆記
@@ -264,7 +264,7 @@ VAT、預設退稅率、利潤率都是小數 2 位的變數,要照做才會跟�
    	CONSTRAINT [PK_C_PM_ExportInvoiceFactory] PRIMARY KEY CLUSTERED ([UID]) ON [PRIMARY]
    ) ON [PRIMARY]
    GO
-   CREATE UNIQUE NONCLUSTERED INDEX [UX_C_PM_ExportInvoiceFactory_PayableUID_FactoryNo] ON [C_PM_ExportInvoiceFactory] ([PayableUID], [FactoryNo]) ON [PRIMARY]
+   CREATE UNIQUE NONCLUSTERED INDEX [IX_U_C_PM_ExportInvoiceFactory_PayableUID_FactoryNo] ON [C_PM_ExportInvoiceFactory] ([PayableUID], [FactoryNo]) ON [PRIMARY]
    GO
    ```
 3. 表建在 AEP 庫,因為要跟 `C_AP_Payable` 同庫查詢,Importer 的 `AEPDbBase` 也連這個庫(`AEPDbBase.cs:7`)。〔查證〕 DEV 已經建好。
@@ -812,6 +812,7 @@ Payable 建立成功、工廠別金額、重跑不重複、零金額、交易回
 <!-- 以下為附錄:修訂紀錄。交付版可自此截斷。 -->
 ## 附錄. 修訂紀錄
 
+- 2026-12-02 14:23:唯一索引的名稱前綴由 `UX_` 改成 `IX_U_`,照公司的 .NET 撰寫規範(Steve 2026-12-02 定,Payment Mgmt 範圍全部一起改;原本的 `UX_` 是寫文件時自己取的,沒有依據;Will 在 PBSCC-6714 T1、T2 的提問指出)。本檔改的是T2 的建表語法:`IX_U_C_PM_ExportInvoiceFactory_PayableUID_FactoryNo`。DEV 的 AEP 庫已經用舊名建好的索引要改名,改名前查到的還是舊名。
 - 2026-11-25 09:01:§7 的 K 欄由「來源等待確認 CheckList 第 13 項」改成已定:這一期不做、報表留空白(Steve 2026-11-24 定;交付工作包 C 前的全面檢查,Steve 2026-11-25 同意:照建議全部改)。同一節「AA 工廠到票日期」由 E 改成工作包 F 存資料、工作包 C 接進報表(待確認 CheckList 第 11 項,Steve 2026-11-24 定到票日改存 AP 工廠發票層;09:03 改)。只改這兩句。
 - 2026-11-18 13:56:幣別欄改名為 `LocalCurrency`(Steve 2026-11-18 指定,和 `ContractAmountLocal` 對應),`CreateFactory` 參數改名 `localCurrency`;型態、位置、值不變。程式在 InvoiceImporter `cc6431e`。
 - 2026-11-18 13:50:`C_PM_ExportInvoiceFactory` 加 `Currency` 欄(varchar(10),放在 `FactoryNo` 之後,值 = `Payable.Currency`;Steve 2026-11-18 要求,`ContractAmountLocal` 名稱不變、不再限定 RMB)。§2.3 說明、T2 建表語法、T4 第 2 步 `CreateFactory` 簽章、T8 第 10 步呼叫跟著改。程式已在 InvoiceImporter `bcd925f`;DEV 加欄腳本 `D:\Claude Cowork\BQL\Payment Mgmt\docs\SQL\PBSCC-6713_新增幣別欄_C_PM_ExportInvoiceFactory_DEV_AEP.sql` 待 Steve 執行。
