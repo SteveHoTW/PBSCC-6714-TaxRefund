@@ -163,7 +163,7 @@
   <div class="empty" id="main-empty"></div>
   <div class="pager">« ‹ 第 <input type="text" value="1" style="width:40px;text-align:center"> 頁，共<span id="pages">0</span>頁 › » <span class="right" id="nodata">請先選擇 Company 再按 GO</span></div>
   <div class="hint">
-    <b>BOL × 工廠 草稿（2026-12-08，待 Steve 檢視，尚未寫進工作包 E）</b>：這一版跟前一版的差別——<br>
+    <b>BOL × 工廠 版（2026-12-09 Steve 定案，已寫進工作包 E）</b>：這一版跟 2026-12-04 版的差別——<br>
     <b style="color:#1f6f3f">2026-12-09 Steve 已定、已改進雛型</b>：補款改掛 BOL × 工廠、只要有工廠入帳就能補款（第 8 點）；工廠稅籍號碼統一由 PBSC 廠商主檔（Vendor IV 的 Company Tax ID）維護；匯入找不到時在明細選工廠、確認後自動更新那家工廠的 Company Tax ID，Setting 改成廠商稅籍查詢（第 4、7 點）；兩張 BOL 都有同一家工廠時一律下拉選 CAP#（第 5 點）；BOL 清單拿掉 Recalculate 按鈕與勾選框，草稿與部分已退由排程每天重算（API 保留給 PG）。<br>
     1. 實際退稅的最小單位從「一張 BOL」改成「BOL × 工廠」：同一張 BOL 的各家工廠可以分在不同申報批次，各有自己的申報日、實際退稅日、實際退稅額。應退稅額那一邊不變，仍是一張工廠發票（＝一張工廠訂單）一列。<br>
     2. 退稅單（BOL）多一個狀態「部分已退」：有工廠入帳、還有工廠沒申報；全部工廠都入帳才是「已退稅」，都沒入帳是「草稿」。差異只算已入帳的工廠（實際 − 該工廠應退），還沒申報的工廠不會變成一大筆負差異。<br>
@@ -1023,7 +1023,7 @@
     curDetail=r;const d=diffOf(r);const inv=invoicesOf(r);const np=r.facs.filter(f=>f.actualDate).length;const multi=r.batches.length>1?'（最後一批，共 '+r.batches.length+' 批）':'';
     r.bolNo=r.bolNo||String(3317000000000+hashOf(r.bol)%999999999);
     $('#win-d-title').textContent='Tax Refund : '+r.bol;
-    const kv=[['CAP#',r.bol],['BOL No',r.bolNo],['Company',coName(r.co)],['幣別','RMB'],['B/L Date',r.bl],['狀態',{draft:'100 草稿',part:'部分已退（新增，狀態碼待定）',done:'400 已退稅'}[r.st]],['工廠',r.facs.length+' 家（已退稅 '+np+'、未申報 '+(r.facs.length-np)+'）'],['工廠貨款',fmt(r.factory)],
+    const kv=[['CAP#',r.bol],['BOL No',r.bolNo],['Company',coName(r.co)],['幣別','RMB'],['B/L Date',r.bl],['狀態',{draft:'100 草稿',part:'300 部分已退（代碼為建議值，由負責人決定）',done:'400 已退稅'}[r.st]],['工廠',r.facs.length+' 家（已退稅 '+np+'、未申報 '+(r.facs.length-np)+'）'],['工廠貨款',fmt(r.factory)],
       ['退稅率',r.expect==null?'':(r.rate==null?'多種':r.rate+'%')],['應退稅額',r.expect==null?'（算不出來）':fmt(r.expect)],['出口起算付款日',r.expectDate?addDays(r.bl,63):'（算不出來）'],['預計退稅日',r.expectDate||'（算不出來）'],
       ['申報年月／批次',r.batch?bYm(r.batch)+'／'+bNo(r.batch)+multi:''],['申報日',r.declDate?r.declDate+multi:''],['實際退稅日',r.actualDate?r.actualDate+multi:''],['實際退稅額',r.actualDate?fmt(r.actual):''],
       ['差異（只算已入帳的工廠）',d==null?'':fmt(d)],['補款',suppSum(r)?fmt(suppSum(r)):'—'],['最近撤回',r.rollback?r.rollback.on+'　'+r.rollback.by+'　'+r.rollback.reason:'—']];
