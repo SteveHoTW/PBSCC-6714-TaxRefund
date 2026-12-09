@@ -1,6 +1,6 @@
 # PBSCC-6709 分工總表
 
-> 最後修訂:2026-12-02 14:23
+> 最後修訂:2026-12-09 02:56
 
 - 票號:主票 PBSCC-6709;子票 A=PBSCC-6710、B=PBSCC-6711、C=PBSCC-6712、D=PBSCC-6713、E=PBSCC-6714、會計清單與協調=PBSCC-6715;F(AP 到票日登錄)不另開子票,用主票 PBSCC-6709,靠分支名與包別 `F` 區分。新的 commit 訊息、程式註解、SQL 腳本的 `Refernce` 用各包子票號(F 用主票號加包別,§2.1);本資料夾與文件檔名用主票號。worktree 路徑 `D:\WT\PBSCB-XXXX\` 與開票前已做的 commit 訊息仍是暫用的 PBSCB-XXXX,不改。分支名:`PBSC.C.AP` 已改成正式票號(整合分支 `feature/PBSCC-6709`,各包分支 `PBSCC-6710`、`PBSCC-6713`;`PBSCC-6712`、`PBSCC-6714` 已不使用);C、E 做在 `PBSC.CAP.WebApi`,分支是 `feature/PBSCC-6712`、`feature/PBSCC-6714`;F 做在 `PBSC.C.AP`,分支 `PBSCC-6709-F-ReceivedDate`,開工時才建(工作包 F §3);`InvoiceImporter` 仍是 `feature/PBSCB-XXXX`、`PBSCB-XXXX-B`、`PBSCB-XXXX-D`。本文說「整合分支」時,指該 repo 的這一條。兩個 repo 都在 GitHub(組織 `bltwcp-cap`,private)。
 - 母方針(設計與決策紀錄;內容衝突時以它們為準,並回報 Steve):
@@ -11,7 +11,7 @@
   - Phase 4:`D:\Claude Cowork\BQL\Payment Mgmt\docs\Phase4_SGMV作為PayBy就位_實作細節.md`
   - Phase 5:`D:\Claude Cowork\BQL\Payment Mgmt\docs\Phase5_退稅功能_實作細節.md`
 - 行號基準:2026-11-09 的 `main`(InvoiceImporter 的 main 已比對過,等於正式版;PBSC.C.AP 的 main 是 PBSCC-6591 上線後基線)。
-- 範圍:大胖子表系統化拆成六包。A、D 改 AP 系統與發票匯入程式,各在自己的 worktree 實作;B 只剩一張建在 PBSC 資料庫的會計月份表;C(大胖子表)、E(退稅)做在 PBSC;F 在 AP 加工廠到票日的登錄(AEP 一張新表、AP 站台一個新頁面),開工時建自己的 worktree 實作。
+- 範圍:大胖子表系統化拆成六包。A、D 改 AP 系統與發票匯入程式,各在自己的 worktree 實作;B 只剩一張建在 PBSC 資料庫的會計月份表;C(大胖子表)、E(退稅)做在 PBSC;F 在 AP 加工廠到票日的登錄(AEP 一張新表、AP Invoice (Add/Edit) 頁籤加到票日功能),開工時建自己的 worktree 實作。
 - A～E 五份工作包都已照架構調整結論改寫;工作包 F 沒有另外的方針文件,依據是待確認 CheckList 第 11 項。C、E 做在 PBSC,不使用 `D:\WT\PBSCB-XXXX\` 底下的資料夾;它們的工作環境寫在各自工作包的 §3。
 
 ## 1. 每人要看哪些文件
@@ -84,7 +84,7 @@
 |---|---|---|
 | B | `C_PM_AccountingPeriod`(會計月份,§2.10) | CAPBARBELL |
 | D | `C_PM_ExportInvoiceFactory`(出口發票的工廠別合同金額) | AEP |
-| E | `C_PM_TaxRefund`、`C_PM_TaxRefund_Invoice`、`C_PM_TaxRefund_Batch`、`C_PM_TaxRefund_BatchLine`、`C_PM_TaxRefund_Supplement`、`C_PM_TaxRefund_Param`、`C_PM_TaxRefund_DeclFormat`、`C_PM_Close` | CAPBARBELL |
+| E | `C_PM_TaxRefund`、`C_PM_TaxRefund_Factory`、`C_PM_TaxRefund_Invoice`、`C_PM_TaxRefund_Batch`、`C_PM_TaxRefund_BatchLine`、`C_PM_TaxRefund_Supplement`、`C_PM_TaxRefund_Param`、`C_PM_TaxRefund_DeclFormat`、`C_PM_Close` | CAPBARBELL |
 | F | `C_PM_PayableReceipt`(AP 工廠 Payable 的到票日,一張 Payable 同時只有一筆有效列) | AEP |
 | C | 不建表,只讀 | |
 
@@ -155,7 +155,7 @@ BOL 是一張提單;大胖子表的資料以 BOL 為單位取出。AP 的 Payabl
 
 - 大胖子表與退稅改做在 PBSC 之後,C、E 不在 AP 站台的 `APMgmt.aspx` 加按鈕或頁籤;D 原本要加的收匯、工廠貨款資訊兩個頁籤也已取消(工作包 D)。
 - `APMgmt.aspx` 與 `APMgmt.aspx.cs` 現在只有 A 會改(三個既有欄名與一行篩選,見 §5)。其他包要改這兩個檔,先回報 Steve。
-- F 要在 `APMgmt.aspx` 加一個入口頁籤通到到票日登錄頁(工作包 F T4),不改 `APMgmt.aspx.cs`。A 在這個檔有未上線的改動:F 的 T1～T3 先做完交回,T4 等 Steve 通知準備打包整合測試時才加(工作包 F T4 第 1 步),動手前再比一次 A 在這個檔的改動。
+- F 不改 `APMgmt.aspx`,也不另開新頁;到票日功能加在 AP Invoice (Add/Edit) 頁籤(`PayableMgmt.aspx`、`PayableMgmt.aspx.cs`):到票日欄、`Not received only`、套用與清除按鈕。A 在這兩個檔也有未上線的改動,兩包改的區塊不重疊,各在自己的分支改、整合時合併;各自改的區塊與注意事項見工作包 F §2.6。
 
 ### 2.7 AP 五層與共用登記點
 
@@ -187,8 +187,8 @@ AP 系統分五層:Models(資料類別)→ InterfaceLayer(介面)→ BLL(業務�
 | M 收匯日期 | AP:SGMV 付出口發票那筆付款的付款日,不另外加天數(待確認 CheckList 第 26 項) | 既有資料(D 把出口發票匯進 AP 後才有這筆付款) |
 | N 收匯手續費 | PBSC 的參數(目前 20;用哪個參數還沒定)。每筆匯款只記一次,記在該筆匯款的第一列;「同一筆匯款」用「出口公司 + M 收匯日期」來分(工作包 C §2.5)。不取付款上的手續費欄位 | C |
 | O 收匯金額 | 報表算:G − N | C |
-| R～X | 退稅(PBSC) | E |
-| AA 工廠到票日期 | AP:工廠 Payable 的到票日,`C_PM_PayableReceipt` 有效那一筆的 `ReceivedDate`;使用者在 AP 的到票日登錄頁批次填。一列對到好幾張 Payable 時怎麼取,見工作包 C §2.5 | F(資料)、C(AP API 與報表) |
+| R～X | 退稅(PBSC)。U～X 記在 BOL × 工廠,報表的工廠列直接對到;掛在 BOL 的補款報表先不計(工作包 E §5) | E |
+| AA 工廠到票日期 | AP:工廠 Payable 的到票日,`C_PM_PayableReceipt` 有效那一筆的 `ReceivedDate`;使用者在 AP 的 AP Invoice (Add/Edit) 頁籤批次填。一列對到好幾張 Payable 時怎麼取,見工作包 C §2.5 | F(資料)、C(AP API 與報表) |
 | Y 工廠貨款 | AP:工廠 Payable 的金額,依 CAP# + 工廠加總。狀態 `Status > 0`(待確認 CheckList 第 21 項);只算一般 Payable `Type = 0`(工作包 C §2.5) | 既有資料 |
 | Z 出口起算付款日 | 報表在 PBSC 算,付款天數取 PBSC 的付款條件;大胖子表自己的規則待定案,見 §2.11 | C |
 | AB 貨款預計支付日期 | AP:工廠 Payable 的到期日(Due Date);一列有好幾張時取最晚的一天(待確認 CheckList 第 15 項) | 既有資料 |
@@ -347,14 +347,14 @@ DEV 共用:
 | B | 會計月份表(PBSC 資料庫) | Steve | 在 CAPBARBELL 建會計月份表並用資料腳本寫入;退掉先前做好的 BOL 對照 | `PBSCC-6709_工作包B-BOL資訊導入.md` |
 | C | 大胖子表(PBSC) | Will | 大胖子表做在 PBSC:A～F 欄取自 PBSC,其他欄經 AP API 取;AP API 的新端點也在這包 | `PBSCC-6709_工作包C-大胖子報表.md` |
 | D | SGMV 作為付款公司(AP) | Steve | 把 SGMV 付給出口公司的出口發票與 CR／DR-EXPORT 匯進 AP、算好合同金額(單價與金額同 PBSC 合同畫面)與工廠別金額,建 SGMV 的基礎資料與科目 | `PBSCC-6709_工作包D-SGMV作為PayBy.md` |
-| E | 退稅(PBSC) | Will | 退稅做在 PBSC,用 PBSC 的工廠發票按 BOL 計算,不取 AP 的資料 | `PBSCC-6709_工作包E-退稅功能.md` |
-| F | 到票日登錄(AP) | Steve | 在 AEP 開一張表記工廠 Payable 的到票日;AP 站台新增到票日登錄頁,勾選多張工廠發票批次填同一個到票日或清除;大胖子表的 AA 讀這張表 | `PBSCC-6709_工作包F-到票日登錄.md` |
+| E | 退稅(PBSC) | Will | 退稅做在 PBSC,應退稅額用 PBSC 的工廠發票按 BOL 計算,實際退稅記在 BOL × 工廠,不取 AP 的資料 | `PBSCC-6709_工作包E-退稅功能.md` |
+| F | 到票日登錄(AP) | Steve | 在 AEP 開一張表記工廠 Payable 的到票日;AP 發票清單頁(AP Invoice (Add/Edit) 頁籤)加到票日欄,勾選多張批次填同一個到票日或清除;大胖子表的 AA 讀這張表 | `PBSCC-6709_工作包F-到票日登錄.md` |
 
 工作包都在 `D:\Claude Cowork\BQL\Payment Mgmt\docs\PBSCC-6709\`。
 
 ## 4. 相依與交付順序
 
-- **A、B、D、F 彼此沒有程式相依,可以各自進行。** B 不再是任何包的前提。F 與 A 只共用一個檔 `APMgmt.aspx`(§5)。
+- **A、B、D、F 彼此沒有程式相依,可以各自進行。** B 不再是任何包的前提。F 與 A 共用 `PayableMgmt.aspx`、`PayableMgmt.aspx.cs`,改的區塊不重疊(§5、工作包 F §2.6)。
 - **A 與 D 沒有共用的 AP 檔案。** D 在 `PBSC.C.AP` 只退掉先前的程式,不改付款相關的檔案(§5)。
 - **A 整包做完才能上線。** 沖銷做法 (c) 的傳票與報表都在 A 包內:只上一半時,沖銷單被拿去付款會掛到應付帳款而不是預付科目〔推導〕。
 - **A 加的資料庫欄位會影響其他包。** A 合進 `PBSC.C.AP` 的整合分支後,任何包用 feature 版編出的 AP 五層讀寫 Payable 時,資料庫都要先有 `C_AP_Payable` 的「來源預付款」。所以 DEV 的 ALTER 要在 A 合併前做好;正式機的 ALTER 要在帶有 A 程式的 AP 五層 DLL 第一次部署之前執行。Importer 正式站用的是舊版 AP DLL,只換 Lib 時不受影響。
@@ -384,8 +384,10 @@ DEV 共用:
 | `InvoiceImporter\PBSC.C.AP.InvoiceImporter.Lib\Properties\AssemblyInfo.cs` | (無) | 各包都不改版號,合併時由 Steve 定 |
 | `InvoiceImporter\PBSC.C.AP.InvoiceImporter.Lib\Model\InvoiceAgent\AbstractInvoiceAgent.cs`、`FactoryInvoiceAgent.cs` | (無;工作包 B 的 T8 把先前的改動退掉) | 退完後要與 `main` 相同 |
 | `InvoiceImporter\PBSC.C.AP.InvoiceImport.ManualVersion\Program.cs` | (無) | 這是臨時執行器;D 測試用的改動不要 commit |
-| `PBSC.C.AP\APWebSite\Module\AccountsPayable\APMgmt.aspx` | A、F | A 只把第 520、829、1136 行的 AP 欄名公式由 `E+H+I` 改成 `H+I`。F 只在 `MainTabPanel` 的 `</Items>`(第 1379 行)之前加一個入口頁籤(工作包 F T4),和 A 改的三行不重疊;同一個檔會同時有兩包未上線的改動,F 的 T4 等 Steve 通知準備打包整合測試時才加(工作包 F T4 第 1 步)。D 先前加的兩個頁籤由工作包 D 的 T5 退掉 |
+| `PBSC.C.AP\APWebSite\Module\AccountsPayable\APMgmt.aspx` | A | A 只把第 520、829、1136 行的 AP 欄名公式由 `E+H+I` 改成 `H+I`。D 先前加的兩個頁籤由工作包 D 的 T5 退掉 |
 | `PBSC.C.AP\APWebSite\Module\AccountsPayable\APMgmt.aspx.cs` | A | A 只改第 200 行的供應商篩選(工作包 A T8) |
+| `PBSC.C.AP\APWebSite\Module\AccountsPayable\PayableMgmt.aspx`、`PayableMgmt.aspx.cs`(AP Invoice (Add/Edit) 頁籤) | A、F | 兩包改的區塊不重疊,各自的區塊見工作包 F §2.6 的表;新增的方法與指令碼不放檔尾(A 在兩個檔的檔尾都有新增)。後上線的那一包,release 分支要在先上線那包進 `main` 之後才開 |
+| `PBSC.C.AP\AEP.PBSC.C.AP.Models\models\PayableComplexModel.cs` | (無) | F 另開 partial 檔 `PayableComplexModel.Receipt.cs` 加三個屬性(`ReceivedDate`、`ReceivedDateModifiedBy`、`ReceivedDateModifiedOn`),不改原檔;A 改的是基底類別 `PayableModel` |
 | PBSC 站台 `App_Code\services\InvoicingService.cs`(`ProductionPBSC`、`Ext2DevSite`) | A | A 只新增一個 WebMethod(工作包 A T15),不改既有方法 |
 | 付款相關:`PBSC.C.AP\APWebSite\Module\AccountsPayable\PaymentView.aspx`、`PaymentView.aspx.cs`,以及五層裡付款(Payment)的 Model、介面、BLL、DAL | A | A 改付款挑單、淨額防呆、作廢防護與付款分錄。D 不改這些檔 |
 | `PBSC.C.AP` 四層 `.csproj`、`AEP.PBSC.C.AP.DI.Agent\factories\APObjectFactory.cs` | A 改 `APObjectFactory` 第 20 行(`PayableManager` 登記,T3)與第 33 行(`PaymentManager` 登記,T6);F 在 Models、InterfaceLayer、DAL、BLL、DI.Agent 五個 `.csproj` 的清單最後加行(工作包 F T1) | D 退掉先前加的三個實體後,不再改這幾個檔。F 不改 `APObjectFactory.cs`,物件工廠另開 `PayableReceiptFactory.cs`(§2.7) |
@@ -421,6 +423,8 @@ DEV 共用:
 <!-- 以下為附錄:修訂紀錄。交付版可自此截斷。 -->
 ## 附錄. 修訂紀錄
 
+- 2026-12-09 02:56:跟著工作包 E 同時的修改(實際退稅改記在 BOL × 工廠;Steve 2026-12-09 同意照改法檔 `D:\Claude Cowork\BQL\Payment Mgmt\docs\PBSCC-6709\_待改\PBSCC-6714_工作包E改法-BOLx工廠_20261209.md` 改)。§2.2 E 的表加 `C_PM_TaxRefund_Factory`(九張);§2.8 R～X 列補一句 U～X 記在 BOL × 工廠、掛在 BOL 的補款報表先不計(Steve 2026-12-09 定,工作包 C 不改);§3 E 的一句話改成「應退稅額按 BOL 計算,實際退稅記在 BOL × 工廠」。原寫法:§2.2 E 八張表;§2.8 R～X 只寫「退稅(PBSC)」;§3 E「用 PBSC 的工廠發票按 BOL 計算」。§4、§5、§6 不改。
+- 2026-12-08 23:20:工作包 F 改成在 AP Invoice (Add/Edit) 頁籤(`PayableMgmt.aspx`、`PayableMgmt.aspx.cs`)擴充,不另開到票日登錄頁 `PayableReceiptMgmt.aspx`、不在 `APMgmt.aspx` 加入口頁籤(Steve 2026-12-06 定;2026-12-08 定用 AP Invoice (Add/Edit) 頁籤,並指示交主 session 改本表)。改了抬頭範圍、§2.6、§2.8 AA 列、§3 F 列、§4 第一點;§5 `APMgmt.aspx` 一列拿掉 F,新增 `PayableMgmt.aspx(.cs)`(A、F 共用)與 `PayableComplexModel.cs`(F 另開 partial 檔,不改原檔)兩列。原寫法:F 在 `APMgmt.aspx` 的 `MainTabPanel` `</Items>`(第 1379 行)之前加入口頁籤通到新頁(工作包 F 原 T4),F 與 A 只共用 `APMgmt.aspx`。
 - 2026-12-02 14:23:唯一索引的名稱前綴由 `UX_` 改成 `IX_U_`,照公司的 .NET 撰寫規範(Steve 2026-12-02 定,Payment Mgmt 範圍全部一起改;原本的 `UX_` 是寫文件時自己取的,沒有依據;Will 在 PBSCC-6714 T1、T2 的提問指出)。本檔改的是§2.10 的 `IX_U_C_PM_AccountingPeriod_Year_Month`。工作包 B、D、E、F 的唯一索引同時改名。
 - 2026-12-01 15:36:工作包 F 的票號、分支、頁籤時機改成定案內容(Steve 2026-11-25～12-01 在 F 的討論中定,2026-12-01 同意改本表)。F 不另開子票、用主票 PBSCC-6709;分支 `PBSCC-6709-F-ReceivedDate`(原寫 `feature/<子票號>`)、上線分支 `release/PBSCC-6709-F-ReceivedDate`;資料夾開工時才建(原寫「子票開出後才建」);`APMgmt.aspx` 的入口頁籤(工作包 F T4)等 Steve 通知準備打包整合測試時才加(原寫「F 動手前先回報 Steve」)。改了抬頭的票號與範圍、§2.1(F 的資料夾一列、commit 訊息與註解格式補 F 的寫法)、§2.6、§4(上線分支補 F 的名稱)、§5 `APMgmt.aspx` 一列。工作包 C 讀的內容沒有變。
 

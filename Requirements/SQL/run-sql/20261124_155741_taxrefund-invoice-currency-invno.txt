@@ -1,0 +1,22 @@
+﻿Changed database context to 'CAPBARBELL'.
+訊息 229, 層級 14, 狀態 5, 伺服器 (略), 行 6
+The SELECT permission was denied on the object 'PO_BOL', database 'CAPBARBELL', schema 'dbo'.
+name|is_primary_key|is_unique|has_filter|filter_definition|key_cols
+---|---|---|---|---|---
+PK_PO_INVOICE_HEADER|1|1|0|NULL|INV_NO
+IX_PO_INVOICE_HEADER|0|0|0|NULL|PO_NO
+IX_PO_INVOICE_HEADER_BOL_NO|0|0|0|NULL|BOL_NO
+IX_PO_INVOICE_HEADER_CoverSheet|0|0|0|NULL|TYPE,APPLY_TO
+missing_index_1239_1238|0|0|0|NULL|STATUS,TYPE,UPDATE_DATE
+missing_index_1246_1245|0|0|0|NULL|TYPE,INVOICE_DATE
+missing_index_92508_92507|0|0|0|NULL|TYPE
+missing_index_93660_93659|0|0|0|NULL|TYPE
+missing_index_34_33|0|0|0|NULL|APPLY_TO
+missing_index_3961_3960|0|0|0|NULL|TYPE
+missing_index_5015_5014|0|0|0|NULL|Ref_Exchange_Rate,TYPE,Ref_Currency
+IX_PO_INVOICE_HEADER_missing_Index|0|0|0|NULL|TYPE,STATUS,APPLY_TO
+missing_index_14418_14417|0|0|0|NULL|APPLY_FACTORY_NO
+訊息 229, 層級 14, 狀態 5, 伺服器 (略), 行 31
+The SELECT permission was denied on the object 'PO_INVOICE_HEADER', database 'CAPBARBELL', schema 'dbo'.
+訊息 229, 層級 14, 狀態 5, 伺服器 (略), 行 34
+The SELECT permission was denied on the object 'PO_INVOICE_HEADER', database 'CAPBARBELL', schema 'dbo'.

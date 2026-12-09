@@ -1,0 +1,12 @@
+﻿Changed database context to 'CAPBARBELL'.
+tbl|name|typ|max_length|is_nullable
+---|---|---|---|---
+PO_BOL|BOL_NO|varchar|30|0
+PO_BOL|EXPORT_COMPANY|varchar|30|1
+PO_BOL|EXPORT_REFERENCE|varchar|30|1
+PO_INVOICE_HEADER|BOL_NO|varchar|40|1
+PO_INVOICE_HEADER|FOREIGN_CURRENCY|varchar|30|1
+PO_INVOICE_HEADER|INV_NO|varchar|20|0
+PO_INVOICE_HEADER|Ref_Currency|varchar|5|0
+PO_INVOICE_HEADER|Ref_Exchange_Rate|decimal|9|0
+PO_INVOICE_HEADER|VENDOR_NO|varchar|60|1

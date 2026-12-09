@@ -1,6 +1,6 @@
 # PBSCC-6709 工作包D:SGMV 作為 PayBy 就位
 
-> 最後修訂:2026-12-02 14:23
+> 最後修訂:2026-12-07 08:05
 
 - 負責人:Steve
 - 交付階段:SGMV 作為付款公司(原 Phase 4)。T1、T3 已做完;T7 的腳本要補 5120 並重測;T2、T4、T5 照本版調整;T6 取消;T8 換成新的內容;T9 改成補寫已有的技術筆記
@@ -85,6 +85,7 @@ VAT、預設退稅率、利潤率都是小數 2 位的變數,要照做才會跟�
 
 - H(合同金額 USD):非 Free 列的 `QUANTITY × UNIT_AMT ÷ 明細匯率` 進位到 2 位後加總,只存在工廠別金額。報表這一期不讀 H(分工總表 §2.8),先維持這個寫法(§2.5)。
 - J(合同匯率)＝ 表頭 `EXCHANGE_RATE`,記在 `Payable.TargetExchangeRate`。
+  - 還沒定案:J 要用出口發票的匯率還是 B/L 週匯率,待確認 CheckList 第 63 項的狀態是「待回覆」(2026-11-19 已在 PBSCC-6713 留言請 QA 問使用者)。這一期先照出口發票匯率交付(Steve 2026-12-07 定)。〔查證:CheckList 第 63 項〕正式站一月資料 71 個 CAP# 有 29 個會和 Excel 差 0.01;QA 測到這種 0.01 的差異先不當成錯。使用者回覆是 B/L 週匯率的話,要改 `ExportInvoiceAgent_Asia`、`ExportClaimInvoiceAgent_Asia` 寫 `TargetExchangeRate` 的來源,已匯入的 Payable 要重算,§5 給工作包 C 的說明與 T7 第 1、2 步跟著改。
 - 幣別:Payable.Currency 是 AP 認得的 `RMB`(AP 畫面的幣別選項寫死 USD／RMB／CAD,例如 `PayableMgmt.aspx:324`)〔查證〕;TargetCurrency = `USD`。
 
 範例(示意值;NBCP-E、VAT 13%、退稅率 13%、利潤率 1%):
@@ -762,7 +763,7 @@ Payable 建立成功、工廠別金額、重跑不重複、零金額、交易回
 - 工作包 C:
   - 本包不改 C 的程式,也不改 AP API。大胖子表經 AP API 讀本包的資料(分工總表 §2.8);API 要怎麼查由 C 的負責人與 Steve 討論。表結構或下面保證的內容要改時,先通知 C 的負責人。本包保證:
     - 每張匯入成功的出口發票,匯入歷史有一筆 `SourceFromID` = PBSC 發票號、`ImportType = 'Export'`、`Status = 1`,指到它的 Payable。
-    - 這些 Payable 的 `PayByUID` = Trading 公司(SGMV)的群組、`IssuedByUID` = 出口公司的 Party、`ReferenceID` = CAP#、`InvoiceDate` = B/L Date、`Currency` = RMB、`Amount` = 合同金額 G(不含 Free 列)、`TargetExchangeRate` = J。
+    - 這些 Payable 的 `PayByUID` = Trading 公司(SGMV)的群組、`IssuedByUID` = 出口公司的 Party、`ReferenceID` = CAP#、`InvoiceDate` = B/L Date、`Currency` = RMB、`Amount` = 合同金額 G(不含 Free 列)、`TargetExchangeRate` = J。J 用哪一個匯率還沒定案(§2.2,待確認 CheckList 第 63 項),目前是出口發票匯率。
     - `C_PM_ExportInvoiceFactory`:這張發票有非 Free 明細的每家工廠一列(SET 組合品依元件工廠拆分,同 Cover Sheet,T4 第 9 步之 2),`ContractAmountLocal` 加總等於 `Payable.Amount`;`ContractAmountUSD` 是 H(報表這一期不讀)。沒有整張發票層級的延伸表:G、J 讀 Payable。
     - Payable 明細(`C_AP_Payable_Item`)的 Quantity、UnitPrice 與 PBSC 合同畫面相同;Free 列的 Type = 1、不計金額。
     - 每張匯入成功的 CR-EXPORT／DR-EXPORT,匯入歷史 `ImportType = 'ExportClaim'`;Payable 的 `Amount` 是發票金額(CR 為負)、`ReferenceID` = 被套用訂單所屬的 CAP#;`C_PM_ExportInvoiceFactory` 一列(工廠或 `'N/A'`)。
@@ -812,6 +813,7 @@ Payable 建立成功、工廠別金額、重跑不重複、零金額、交易回
 <!-- 以下為附錄:修訂紀錄。交付版可自此截斷。 -->
 ## 附錄. 修訂紀錄
 
+- 2026-12-07 08:05:§2.2 與 §5 加註 J 合同匯率還沒定案(待確認 CheckList 第 63 項待回覆),這一期先照出口發票匯率交付;程式不動。同次 Steve 定(原話「都照建議」,依據 `PBSCC-6709_檢查-工作包中Claude補的內容.md` D-1、D-預1、D-2):出口發票 Payable 的 Invoice Date 放 B/L Date 照現況交付,要不要改回出口發票日交付後再議;任何一列算不出合同單價就整張不建照現況交付,另用 `D:\Claude Cowork\BQL\Payment Mgmt\docs\SQL\PBSCC-6713_查證_算不出合同單價的出口發票_正式站.sql` 在正式站算會碰到幾張,數量不是 0 再決定要不要處理。
 - 2026-12-02 14:23:唯一索引的名稱前綴由 `UX_` 改成 `IX_U_`,照公司的 .NET 撰寫規範(Steve 2026-12-02 定,Payment Mgmt 範圍全部一起改;原本的 `UX_` 是寫文件時自己取的,沒有依據;Will 在 PBSCC-6714 T1、T2 的提問指出)。本檔改的是T2 的建表語法:`IX_U_C_PM_ExportInvoiceFactory_PayableUID_FactoryNo`。DEV 的 AEP 庫已經用舊名建好的索引要改名,改名前查到的還是舊名。
 - 2026-11-25 09:01:§7 的 K 欄由「來源等待確認 CheckList 第 13 項」改成已定:這一期不做、報表留空白(Steve 2026-11-24 定;交付工作包 C 前的全面檢查,Steve 2026-11-25 同意:照建議全部改)。同一節「AA 工廠到票日期」由 E 改成工作包 F 存資料、工作包 C 接進報表(待確認 CheckList 第 11 項,Steve 2026-11-24 定到票日改存 AP 工廠發票層;09:03 改)。只改這兩句。
 - 2026-11-18 13:56:幣別欄改名為 `LocalCurrency`(Steve 2026-11-18 指定,和 `ContractAmountLocal` 對應),`CreateFactory` 參數改名 `localCurrency`;型態、位置、值不變。程式在 InvoiceImporter `cc6431e`。
