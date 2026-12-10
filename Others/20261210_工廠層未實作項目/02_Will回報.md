@@ -1,6 +1,6 @@
 # Will 回報（續 1）：工廠層做完，測試站已換成 12-09 02:56 版
 
-> 2026-12-10 Will
+> 2026-12-10 Will（下午更新：畫面測試已重跑；每日重算與補建改成單張失敗不中斷）
 > 接 01。01 第 2 節列的項目都做完了
 
 ## 1. 測試站現在是哪一版
@@ -9,8 +9,8 @@ Will 本機的退稅站台跑的是工作包 E **2026-12-09 02:56 版**，可以
 
 | 程式 | Commit |
 |---|---|
-| PBSC.CAP.WebApi `feature/PBSCC-6714` | 3b39bd6（版號 2026.12.10.100） |
-| TaxRefund_ui `main` | 39dc793 |
+| PBSC.CAP.WebApi `feature/PBSCC-6714` | 98fcfd1（版號 2026.12.10.200） |
+| TaxRefund_ui `main` | e610c22 |
 
 T11 排程外掛（TaskService，26.12.10.0）已在 DEV 經這個站台跑過檢查草稿與建單，新增 240 張草稿（NBCP-E 33、DJCP-E 141、TJZYJ-E 66），都有工廠層。
 
@@ -30,7 +30,16 @@ T11 排程外掛（TaskService，26.12.10.0）已在 DEV 經這個站台跑過�
 - 沒有 Manager 角色的帳號：看不到 Closing、Void Batch；直接呼叫關帳、作廢批次、取消補款、新增申報表格式，後端都擋。
 - 部分已退的 BOL 被取消：`CheckDrafts` 不作廢、列在清單。還沒入帳的工廠變 `Status = −1`，只剩已入帳的工廠，所以單的狀態變成 400（照 §2.3「狀態只看 `Status = 1` 的工廠」）。
 
-DEV 的退稅單已拿掉 `BatchUID`、`DeclarationDate`、`ActualRefundDate`、`ExportDate`。拿掉後重跑過入帳、補款、作廢、關帳、補建、天津格式、`CheckDrafts`，都通過；畫面的測試是拿掉之前跑的，還沒重跑。
+DEV 的退稅單已拿掉 `BatchUID`、`DeclarationDate`、`ActualRefundDate`、`ExportDate`。拿掉後重跑過入帳、補款、作廢、關帳、補建、天津格式、`CheckDrafts` 與畫面測試，都通過。
+
+### 下午改的兩項
+
+1. **`CheckDrafts`、`CreateByBLDate` 遇到單張例外不再中斷。** 原本某一張遇到資料庫逾時，整家會回 500，後面的單當次都不處理，和 T2 第 4 點第 11 步「某一張失敗記進失敗清單，繼續下一張」不符。DEV 12-10 重算 NBCP-E 時遇到過。
+   - `CheckDrafts`：那一張記進失敗清單。
+   - `CreateByBLDate`：那一張記進略過清單，下次執行會再建。
+   - 原因寫 `Unexpected error: …`，完整的例外寫在 API 的 log。回傳格式沒變，排程外掛不用改。
+   - 測法：用另一條連線鎖住其中一張，讓它逾時。重算 66 張，1 張進失敗清單、65 張完成；建單 6 張，1 張略過、5 張建立，再執行一次補上那一張。
+2. **退稅設定的「新增底色參數」「新增申報表格式」沒填日期就存檔**，原本顯示 `Request failed with status code 400`，現在顯示要補哪一欄。
 
 ## 3. 和規格不同、或規格沒寫而先這樣做的
 
@@ -39,6 +48,7 @@ DEV 的退稅單已拿掉 `BatchUID`、`DeclarationDate`、`ActualRefundDate`、
 | T6 代為補稅號 | `VENDOR` 沒有 `ModifiedBy`、`ModifiedOn` 欄，只更新 `CompanyTaxId`，誰補的記在 `CAPLogs` |
 | 「最後申報年月、批次」 | 取申報年月、批次最大的那一批，兩欄一定是同一批 |
 | BOL 清單 | 改用一般表格，工廠才能在列底下展開 |
+| 補建時單張發生例外 | T2 只寫了 `CheckDrafts` 的做法。`CreateByBLDate` 比照，記在略過清單，沒有另外加失敗清單 |
 | 廠商名稱 | 工廠層取 `VENDOR` 的名稱，工廠發票區取發票上的名稱，兩邊可能不同（例：AHLB） |
 
 ## 4. 還沒做、上線前要處理的
