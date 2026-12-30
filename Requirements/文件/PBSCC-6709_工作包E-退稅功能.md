@@ -99,7 +99,7 @@
 | BatchUID | uniqueidentifier NULL | 入帳的批次;NULL 就是還沒入帳 |
 | DeclarationDate | date NULL | 申報日,Excel U 欄 |
 | DeclaredRefundAmount | decimal NULL | 這家工廠名下申報明細「可退税额」加總 |
-| ActualRefundDate | date NULL | 實際退稅日,Excel V 欄(批次入帳日;有補款也不變) |
+| ActualRefundDate | date NULL | 實際退稅日,Excel V 欄。入帳時帶批次的入帳日;之後 `Tax Refund Manager` 可以逐家工廠修改(T12),同一批的工廠可以不同。有補款也不變 |
 | ActualRefundAmount | decimal NULL | 名下明細實際退稅金額加總 + 分到這家工廠的有效補款 |
 | DifferenceAmount | decimal NULL | `ActualRefundAmount` − `RefundAmountExpected`;還沒入帳是 NULL,應退稅額是 NULL 時也是 NULL |
 | ExportDate | date NULL | 報關出口日期,入帳時取對到明細中最早的「出口日期」;只供查詢,歸月用會計月份(§2.1) |
@@ -138,12 +138,12 @@
 | BatchSeq | varchar(3) | 申報批次,`001` |
 | DeclFormat | varchar(10) | 上傳時採用的申報表格式:`NB` 寧波稅務局、`TJ` 天津稅務局(§2.5) |
 | TaxpayerName | nvarchar(100) NULL | 申報表表頭的纳税人名称;寧波格式才有,天津格式沒有、存 NULL |
-| SourceFileNames | nvarchar(1000) | 上傳的檔名,以分號分隔 |
+| SourceFileNames | nvarchar(1000) | 上傳的檔名,以分號分隔;檔案本身在確認入帳時存成附件,掛在這個批次底下(T7) |
 | DeclarationDate | date | 申報日,使用者填;不能晚於今天(T7) |
 | DeclaredAmount | decimal | 明細可退税额加總;寧波格式另外跟表頭「申报退税额」核對 |
 | ExpectedAmount | decimal | 這批對到的工廠(工廠層)應退稅額加總,NULL 的不計 |
-| ReceivedDate | date | 入帳日,使用者填;不能晚於今天、不能早於申報日(T7) |
-| ReceivedAmount | decimal | 實際退稅金額,等於明細各列實際退稅金額加總 |
+| ReceivedDate | date | 入帳日,使用者填;不能晚於今天、不能早於申報日(T7)。之後不跟著工廠的實際退稅日改(T12) |
+| ReceivedAmount | decimal | 實際退稅金額,等於明細各列實際退稅金額加總;T12 改了明細金額後重新加總 |
 | Status | int | 見 §2.3 |
 | Remark | nvarchar(500) NULL | |
 
@@ -383,7 +383,9 @@ PBSC 既有表的寫入(不改結構,只有 T6 代為補稅籍號碼時寫):
 |---|---|
 | 建單、重算 | NULL(不動申報與入帳的資料,不擋) |
 | 入帳登錄(上傳確認) | 申報日與入帳日都要檢查 |
-| 作廢批次 | 批次的申報日與入帳日都要檢查 |
+| 作廢批次 | 批次的申報日、入帳日,以及這批工廠最早的實際退稅日都要檢查 |
+| 修改實際退稅(T12) | 這家工廠原本與新的實際退稅日都要檢查 |
+| 重複上傳覆蓋(T7) | 被覆蓋的舊批次:申報日、入帳日、這批工廠最早的實際退稅日;新批次照入帳登錄 |
 | 新增補款 | 補款日(不看原批次的申報日與入帳日;原批次的月份關帳了,補款日沒關帳就能新增) |
 | 取消補款 | 那個補款編號的補款日(同一個編號各列同一天) |
 | 排程作廢草稿(BOL 取消) | NULL(只作廢 100,還沒有申報與入帳) |
@@ -411,9 +413,10 @@ PBSC 既有表的寫入(不改結構,只有 T6 代為補稅籍號碼時寫):
 | 申報表格式依出口公司 | 照 `C_PM_TaxRefund_DeclFormat` 今天生效的那一筆(§2.2、§2.5);初值 NBCP-E 用 `NB`,TJZYJ-E、DJCP-E 用 `TJ` | 某家公司換格式:在 T3 的 Tax Refund Setting 新增一筆;多一種格式:加一個讀檔類別(T6) |
 | 申報表的幣別 | 寧波、天津兩種申報表的金額都是人民幣;每種格式對應的幣別由程式定義(`NB`、`TJ` 都是 `RMB`,§2.5)。對到的退稅單(含確認入帳時補建的)幣別跟申報表不同時不能對應(§2.3 代碼 7) | T6 的讀檔類別與 `CheckBOL`;多一種格式時在新的讀檔類別定義幣別 |
 | 留言 | 只用退稅單的備註欄,不做留言頁籤 | T4 |
+| 申報表檔案 | 確認入帳時存成附件,掛在申報批次底下,不能刪 | T7、T8 |
 | #10 整包下載 | 這期不做 | 本包不做 |
 | #11 關帳日來源 | 自建 `C_PM_Close` | T5 |
-| #14 撤回規則 | 不做單張撤回;登錄錯了由 `Tax Refund Manager` 作廢整個批次後重新上傳;那一批的工廠退回未申報,單依剩下的工廠回到 100 或 300(§2.3),留撤回紀錄 | T9 |
+| #14 撤回規則 | 不做單張撤回;登錄錯了重新上傳同一批次並確認覆蓋(T7),或由 `Tax Refund Manager` 作廢整個批次;那一批的工廠退回未申報,單依剩下的工廠回到 100 或 300(§2.3),留撤回紀錄。只改實際退稅日或金額時不必作廢批次,由 `Tax Refund Manager` 逐家工廠修改(T12) | T7、T9、T12 |
 | #16 2024 退稅紀錄匯入 | 不匯入 | 本包不做 |
 | #18 建單觸發點 | TaskService 排程每天凌晨跑,三家出口公司逐家:先檢查全部草稿與部分已退(BOL 取消的草稿作廢,其餘重算還沒入帳的工廠),再呼叫 `CreateByBLDate` 建單(B/L Date 從補建的起點到當天,下一列)。`CreateByBLDate` 只建還沒有退稅單的 BOL;PG 要補建別的區間時直接呼叫這支端點。查詢頁沒有建單按鈕 | T2、T11 |
 | 上線順序(待確認 CheckList 第 54 項) | ① PG 呼叫 `CreateByBLDate` 補建近兩年 B/L Date 的 BOL(三家出口公司各一次);② 使用者從舊到新上傳過去兩年的申報表入帳(兼實地測試);③ 最後才設關帳日。Excel 的退稅紀錄不匯入。排程的建單起點設成補建的起點(兩年前)。`CreateByBLDate` 本來就能指定區間,程式不用為此另改 | §3 上線前置、T11 的排程設定 |
@@ -926,7 +929,10 @@ SQL 腳本:
    - 視窗顯示目前的差異容許值,帶幣別:依所選出口公司與申報表的幣別,取今天生效的那一筆參數(§2.9)。查不到時顯示「尚未設定退稅參數」並帶出幣別,這個視窗的差異不上底色。
    - 有錯誤的檔案或批次不能確認:
      - 格式設定:這家公司還沒設定申報表格式(「NBCP-E 還沒設定申報表格式」);檔案的版面與設定的格式不符(例如「NBCP-E 設定的是寧波稅務局格式,這個檔看起來是天津稅務局格式」)。這兩種情況該檔不讀明細,錯誤列在視窗下方。
-     - 兩種格式都檢查:檔案不是申報表、缺申报年月或批次、同批次只有一張表、出口明細缺某個进货明细的关联号、批次已存在(沒作廢)。
+     - 兩種格式都檢查:檔案不是申報表、缺申报年月或批次、同批次只有一張表、出口明細缺某個进货明细的关联号、批次已存在但不能覆蓋(下一項)。
+     - 批次已存在(同出口公司、申報年月、申報批次,沒作廢)(2026-12-30 改):
+       - 可以覆蓋:視窗下方提示 `{年月}-{批次}: this batch already exists (registered by {登錄者} on {日期}). Confirm will ask whether to overwrite it.`,不算錯誤;預覽時這一批原本的工廠視為還沒入帳,照常比對。
+       - 不能覆蓋:顯示錯誤 `Batch {年月}-{批次} already exists and cannot be overwritten. {原因}`,不能確認。原因依序檢查:①舊批次有工廠還有沒取消的補款 `Some tax refunds in it still have supplements. Cancel the supplements first: {CAP#…}`;②舊批次的申報日已關帳;③舊批次的入帳日已關帳;④舊批次任一工廠的實際退稅日已關帳(訊息同 T5 的凍結訊息)。
      - 只有寧波格式:進貨明細加總與表頭不同、同批次的兩張表表頭金額不同。
      - 只有天津格式:一個檔裡出現兩組以上的申报年月與批次、出口明細的退税额與同一個关联号進貨明細可退税额的加總不符。
 3. **資料範例**:
@@ -991,7 +997,7 @@ SQL 腳本:
       - 依 (DeclareYearMonth, BatchSeq) 分組;做第 2 點列的檢查(天津格式的「出口明細退税额 = 同一個关联号進貨明細可退税额加總」在這裡做)。
       - 進貨明細每列用关联号找出口明細 → 報關單號前 18 碼 → 第 6 步:查不到 1;對到的每張 BOL 走第 8 步的 `CheckBOL`(`declCurrency` 傳這個批次的 `Currency`),通過的是候選 BOL → 第 8 步的 `ResolveFactory` 依這一列的 `SupplierTaxNo` 定工廠與 BOL。一張報關單對到兩個 CAP# 時依工廠自動分,不是整張報關單套同一張 BOL。帶出的 CAP# 取那張 BOL 的 `EXPORT_REFERENCE`;來源是以前使用者輸入的,`MatchMethod` 記 1;使用者用下拉選的記 2。
       - 對應結果是 0 的 BOL 裡,應退稅額算不出來的列進回應的提醒清單(BOL_NO、CAP#、原因):有退稅單的看 `RefundAmountExpected` 是不是 NULL;沒有退稅單的看 `CreateOne` 檢查部分算出來的結果。提醒不改對應結果,也不擋 T7 的確認。
-   10. `TaxRefundBatchService.CheckCapNo(exportCompany, capNo, supplierTaxNo)` → 對應結果、BOL_NO、工廠與訊息:CAP# 用 `GetBOLNoByCapNo` 找;找不到回「CAP# 不存在」;多張回「CAP# 對到多張 BOL」;一張 → 第 8 步的 `CheckBOL`,通過再走 `ResolveFactory`(候選只有這一張)。`CheckBOL` 要的 `declCurrency` 由後端自己取:用 `GetCurrentDeclFormat(exportCompany)`(T3)找到這家公司的格式,再讀對應讀檔類別的 `Currency`;不由前端傳。
+   10. `TaxRefundBatchService.CheckCapNo(exportCompany, capNo, supplierTaxNo, replaceBatchUID)` → 對應結果、BOL_NO、工廠與訊息:CAP# 用 `GetBOLNoByCapNo` 找;找不到回「CAP# 不存在」;多張回「CAP# 對到多張 BOL」;一張 → 第 8 步的 `CheckBOL`,通過再走 `ResolveFactory`(候選只有這一張)。`CheckBOL` 要的 `declCurrency` 由後端自己取:用 `GetCurrentDeclFormat(exportCompany)`(T3)找到這家公司的格式,再讀對應讀檔類別的 `Currency`;不由前端傳。`replaceBatchUID`(選填,2026-12-30 加)是預覽帶出、要被覆蓋的舊批次:判斷工廠已入帳時排除那一批。
    11. 代為補稅籍號碼:`TaxRefundBatchService.SetVendorTaxId(exportCompany, bolNo, vendorNo, taxNo)`,端點 `POST TaxRefund/Vendor/SetTaxId`(名稱由 Will 決定)。依序檢查,不通過回失敗訊息、不寫入:
       1. `vendorNo` 是這張 BOL 工廠層的工廠(沒有退稅單、確認時要補建的 BOL,用補建會得到的工廠清單)。
       2. 那家工廠的 `VENDOR.CompanyTaxId` 目前是空白;有值 → 失敗訊息「這家工廠已有稅籍號碼,請到 Vendor IV 修改」,不改既有值。
@@ -1057,7 +1063,9 @@ SQL 腳本:
    - 每個批次填申報日、入帳日,兩個都必填(yyyy-MM-dd;入帳日預設今天,申報日預設空白),都不能晚於今天(等於今天可以)。「今天」用伺服器日期,不用瀏覽器時間(§2.9)。
    - 按「確認入帳」:入帳日沒填 → 提示、那一格紅框;申報日沒填 → 同樣處理;有批次的申報日或入帳日晚於今天 → 提示「申報日、入帳日不能晚於今天(yyyy-mm-dd),共 N 個批次」(括號裡帶出今天的日期);還有 CAP# 沒填或沒選 → 提示「還有 N 列 CAP# 對不到,請展開明細輸入」;還有工廠沒選 → 提示「還有 N 列要選工廠:請在明細的「工廠」欄選工廠並確認」;還有列檢查沒通過 → 提示「有 N 列檢查沒通過(CAP# 不對、工廠不在這張 BOL,或這家工廠已入帳),請修正後再確認入帳」。檢查順序是入帳日、申報日、日期不能晚於今天、CAP#、工廠、檢查沒通過,有任一項視窗就不關。都通過才寫入。
    - 寫入成功後視窗關閉,查詢頁重新查詢;這次分到的出口月份前面出現展開符號,展開看得到這次的申報年月、申報批次。
-   - 沒有「先申報、之後再登入帳」的流程,入帳後也不能再指定 BOL 或重新比對;登錄錯了,由 `Tax Refund Manager` 作廢批次後重新上傳(T9)。
+   - 沒有「先申報、之後再登入帳」的流程,入帳後也不能再指定 BOL 或重新比對;登錄錯了,重新上傳同一批次並確認覆蓋,或由 `Tax Refund Manager` 作廢批次(T9);只改實際退稅日或金額用 T12。
+   - 重複上傳覆蓋(2026-12-30):有可以覆蓋的舊批次時(T6),按「確認入帳」通過上面的檢查後跳出 Overwrite Existing Batches 視窗,列出每個舊批次的申報日、入帳日、實際退稅額、登錄者與日期,並提醒舊批次在 T12 改過的實際退稅日與金額會被新檔案取代。按 No 什麼都不改;按 Yes 才寫入。所有能上傳的人都可以覆蓋,不限 `Tax Refund Manager`;覆蓋不必填原因。
+   - 申報表存成附件(2026-12-30):確認入帳成功的批次,這次上傳的申報表檔案存成附件,掛在這個批次底下;一次上傳好幾個批次時,每個批次只存自己的檔案。檔案存不進去,這個批次就不入帳,視窗顯示原因,使用者可以重按確認入帳。
 3. **資料範例**(示意):
    - 確認前:BOL 3317484280705(CAP# CA38-301)退稅單 100,S 2,467.20,兩家工廠:甲 1,622.12、乙 845.08(575.22 + 269.86)。批次 202609 001 中,報關單號對到它的三列,第一列的供货方纳税号是甲、後兩列是乙,可退税额 1,622.12、575.22、269.86。
    - 使用者把第一列的實際退稅金額改成 1,621.47,申報日 2026-10-23、入帳日 2026-10-27,確認入帳:
@@ -1069,21 +1077,24 @@ SQL 腳本:
 4. **要改的地方**:
    1. 前提:T2、T5、T6 完成。
    2. `TaxRefundService.RegisterFactoryRefund(refundUID, vendorNo, batchUID, declarationDate, receivedDate, declaredAmount, actualAmount, exportDate, conn, trans)`(名稱由 Will 決定):只限這家工廠還沒入帳,在交易內再查一次(防同一次上傳的兩個批次都有同一家工廠)〔推導〕;寫工廠層的 `BatchUID`、`DeclarationDate`、`DeclaredRefundAmount`、`ActualRefundDate`、`ActualRefundAmount`、`DifferenceAmount = ActualRefundAmount − RefundAmountExpected`(應退稅額是 NULL 時差異存 NULL,照樣入帳,§2.4)、`ExportDate`(對到明細中最早的出口日期);再從工廠層重新加總退稅單的 `DeclaredRefundAmount`、`ActualRefundAmount`、`DifferenceAmount`(§2.2),狀態照 §2.3 重定(100、300、400)。只給 `TaxRefundBatchService` 在它的交易裡呼叫,不開成端點。
-   3. `TaxRefundBatchService.RegisterBatches(input, files)`。input:出口公司;每個批次一組:申報年月、申報批次、申報日、入帳日、使用者輸入的 CAP#(報關單號 18 碼 → CAP#)、使用者用下拉選的 CAP#(報關單號 18 碼 + 工廠 → CAP#,§2.3 代碼 2)、改過的實際退稅金額(关联号 + 序号 → 金額;沒給的等於可退税额)。
-      1. 重跑 `Preview`,套上使用者輸入與選的 CAP#,逐個重跑 `CheckCapNo`(查詢都在開交易之前做完)。批次有錯誤、已存在,或還有列不是對應結果 0 → 這個批次回失敗訊息。退稅單幣別跟申報表不同(§2.3 代碼 7)也在這裡被擋,訊息同 T6。
+   3. `TaxRefundBatchService.RegisterBatches(input, files)`。input:出口公司;每個批次一組:申報年月、申報批次、申報日、入帳日、同意覆蓋的舊批次 UID(沒有要覆蓋時不帶,2026-12-30 加)、使用者輸入的 CAP#(報關單號 18 碼 → CAP#)、使用者用下拉選的 CAP#(報關單號 18 碼 + 工廠 → CAP#,§2.3 代碼 2)、改過的實際退稅金額(关联号 + 序号 → 金額;沒給的等於可退税额)。
+      1. 重跑 `Preview`,套上使用者輸入與選的 CAP#,逐個重跑 `CheckCapNo`(查詢都在開交易之前做完)。批次有錯誤(含已存在但不能覆蓋)或還有列不是對應結果 0 → 這個批次回失敗訊息。批次已存在、可以覆蓋時:沒帶同意覆蓋的 UID → `Batch {年月}-{批次} already exists. Please confirm the overwrite.`;帶的 UID 和目前的舊批次不同 → `Batch {年月}-{批次} was changed by someone else after the preview. Please upload the files again.`。退稅單幣別跟申報表不同(§2.3 代碼 7)也在這裡被擋,訊息同 T6。
       2. 申報日、入帳日都必填;申報日或入帳日晚於伺服器今天的日期 → 這個批次回失敗訊息「申報日、入帳日不能晚於今天({今天})」(等於今天可以;今天由後端自己取伺服器日期,不採用前端送來的值,§2.9);入帳日不能早於申報日。三項依這個順序檢查。
       3. `CheckFrozen(申報日)`、`CheckFrozen(入帳日)`(§2.7)。
-      4. 一個批次一個交易(§2.10):標了 `WillCreateRefund` 的 BOL 先用 T2 的 `CreateOne` 補建;補建出來的退稅單 `Currency` 跟這個批次申報表格式的幣別(T6 第 4 點第 5 步)不同(比較呼叫 T6 第 4 點第 8 步的 `CheckDeclarationCurrency`)→ Rollback,這個批次回失敗訊息「退稅單幣別({退稅單幣別})與申報表幣別({申報表幣別})不同,不能對應」(第 1 步重跑預覽時已經擋過一次,這裡再比一次,是防預覽之後工廠發票被改)→ 新增批次(Status 1;`DeclFormat` 存這次預覽取到的格式;`TaxpayerName` 寧波格式存檔案表頭的值、天津格式存 NULL;`DeclaredAmount` = 明細可退税额加總;`ReceivedAmount` = 各列實際退稅金額加總;`ExpectedAmount` = 對到的工廠應退稅額加總,NULL 的不計)→ 寫入明細(含 `ActualRefundAmount`、`SupplierTaxNo`、`BOL_NO`、`VENDOR_NO`、`MatchMethod`)→ 依 BOL × 工廠分組,每組呼叫 `RegisterFactoryRefund`(申報退稅額 = 名下各列可退税额加總;實際退稅額 = 名下各列實際退稅金額加總。入帳當下還沒有補款;之後的補款由 T10 加進實際退稅額)→ Commit。任何一步不通過就 Rollback,這個批次整批不寫。
+      4. 一個批次一個交易(§2.10):標了 `WillCreateRefund` 的 BOL 先用 T2 的 `CreateOne` 補建;補建出來的退稅單 `Currency` 跟這個批次申報表格式的幣別(T6 第 4 點第 5 步)不同(比較呼叫 T6 第 4 點第 8 步的 `CheckDeclarationCurrency`)→ Rollback,這個批次回失敗訊息「退稅單幣別({退稅單幣別})與申報表幣別({申報表幣別})不同,不能對應」(第 1 步重跑預覽時已經擋過一次,這裡再比一次,是防預覽之後工廠發票被改)→ 新增批次(Status 1;`DeclFormat` 存這次預覽取到的格式;`TaxpayerName` 寧波格式存檔案表頭的值、天津格式存 NULL;`DeclaredAmount` = 明細可退税额加總;`ReceivedAmount` = 各列實際退稅金額加總;`ExpectedAmount` = 對到的工廠應退稅額加總,NULL 的不計)→ 寫入明細(含 `ActualRefundAmount`、`SupplierTaxNo`、`BOL_NO`、`VENDOR_NO`、`MatchMethod`)→ 依 BOL × 工廠分組,每組呼叫 `RegisterFactoryRefund`(申報退稅額 = 名下各列可退税额加總;實際退稅額 = 名下各列實際退稅金額加總。入帳當下還沒有補款;之後的補款由 T10 加進實際退稅額)→ 把這個批次的檔案上傳到 CapWebAPI `api/Attachment/Upload`(`ApplicationType=TaxRefundBatch`、`DataType=Declaration`、`SourceId=批次 UID`,帶使用者的 token,上傳者就是使用者;批次 UID 在新增批次時由程式產生,Commit 前就有),全部檔案都成功才往下,任一個失敗 → Rollback,這個批次回失敗訊息 `The declaration files could not be saved as attachments: {原因}` → Commit。任何一步不通過就 Rollback,這個批次整批不寫。有同意覆蓋的舊批次時,這個交易的第一步是作廢它(2026-12-30):交易內再讀一次舊批次、要仍然有效(否則回上面「changed by someone else」的訊息);舊批次涉及的每張單照 T9 `RollbackRefund`,撤回原因自動填 `Overwritten by re-uploading batch {年月}-{批次}.`、撤回者是上傳者;舊批次 `Status −1`、`Remark` 寫同一句,明細保留。
       5. 一次上傳好幾個批次時,各批次各自一個交易;回應逐批列出成功或失敗原因。全部成功才關視窗;有失敗的,成功的批次從視窗拿掉,失敗的留在視窗並顯示原因。
       6. 明細一千多列,用 Dapper 對清單執行同一句 INSERT(帶同一個 `trans`)即可;`ProductName` 的參數指定 `DbType.String`。
    4. Controller:`POST TaxRefund/Declaration/Confirm`(multipart:檔案加上 input 的 JSON 欄位,寫法同 T6 第 4 點第 12 步)。
    5. 前端:明細表格的實際退稅金額輸入框與即時加總;批次列的申報日、入帳日輸入框;「確認入帳」照第 2 點的順序檢查,通過後把留在狀態裡的檔案與欄位一起送 `Declaration/Confirm`。入帳日預設的今天與「不能晚於今天」的比較,都用 API 回傳的伺服器日期(`InitialOption` 或 `List` 的回應,T1、T3),不用瀏覽器時間。差異底色照 §2.9 第 3 條。
+   6. 設定(2026-12-30):PBSC.CAP.WebApi 加 `TaxRefund:CapWebApiBaseUrl`(CapWebAPI 位址,例 DEV `http://192.168.1.18:8891/v1`);空白時確認入帳一律回附件失敗,不會寫入。CapWebAPI 的 `Attachment.AllowedExtensions` 加 `.xls,.xlsx`(共用設定,加了之後所有使用附件 API 的畫面都能上傳 Excel)。
 5. **不要做的事**:
    - 申報日、入帳日「不能晚於今天」不要只在前端檢查,後端也不要拿前端送來的日期當今天:後端用自己的伺服器日期再檢查一次,直接打 API 也要被擋(§2.8、§2.10)。
    - 不要在交易裡用另一條連線查資料:`Preview` 要用到的查詢在開交易前做完,交易裡的每個動作都帶同一組 `(conn, trans)`,否則會讀不到自己還沒 Commit 的資料或互相等鎖。
    - 不要按比例分攤批次的差額,也不要把整批差額放在某一張 BOL;差異只依各列的實際退稅金額跟著 BOL × 工廠走(§2.6、§2.8 #20)。
    - 前端的即時加總只用來顯示;寫入時後端用送來的逐列金額重算,不採用前端算好的合計。
    - 不要讓幣別跟申報表不同的退稅單進批次,也不要換算:已有的退稅單與確認時補建出來的都要比(§2.3 代碼 7);批次表沒有幣別欄,一個批次裡的單都是申報表格式的那個幣別,靠的就是這項檢查。
+   - 不要讓前端在確認前或確認後另外上傳申報表:存檔在後端的交易裡做,才不會出現「有入帳、沒檔案」的批次(2026-12-30)。
+   - 不提供刪除申報表附件(2026-12-30)。
 6. **怎麼測**:
    1. 用 T6 第 6-5 步改過的檔:預覽 → 什麼都不填按「確認入帳」→ 提示入帳日;填入帳日(今天)→ 提示申報日;申報日填明天的日期 → 提示「申報日、入帳日不能晚於今天(今天的日期),共 1 個批次」;申報日改成今天以前的日期、入帳日改成明天 → 同樣的提示;入帳日改回今天 → 提示還有幾列 CAP# 對不到(入帳日等於今天不擋)。
    2. 把對不到的報關單號都輸入 NBCP-E 有退稅單的 CAP#,把對到 BOL 的第一列實際退稅金額減 0.65,申報日 2026-10-23、入帳日 2026-10-27 → 確認入帳。
@@ -1120,7 +1131,7 @@ SQL 腳本:
               OR T.Status <> CASE WHEN X.Entered = 0 THEN 100 WHEN X.Entered < X.Active THEN 300 ELSE 400 END);
       ```
       → 批次 Status 1、`DeclFormat` 是 `NB`(把第一段 SQL 的欄位加上 `DeclFormat`、`TaxpayerName` 來看);明細 1,163 列、`Refundable` = `DeclaredAmount` = 5,412,856.22、`Actual` = `ReceivedAmount`、`NoBOL` 0;後兩段 0 列;改過金額的那家工廠 `DifferenceAmount = ActualRefundAmount − RefundAmountExpected`,其他工廠與 BOL 的差異不受這 0.65 影響;明細每一列的 `VENDOR_NO`、`SupplierTaxNo` 有值;對到的單是 400 或 300(這批沒涵蓋全部工廠的);`TaxpayerName`、`ProductName` 是中文不是問號。天津格式另外測一次:Company 選 TJZYJ-E 上傳 Rita 的兩個檔並確認入帳(CAP# 帶不出的要輸入 TJZYJ-E 的 CAP#;DEV 湊不出足夠的 BOL 時回報 Steve,不要為了測試改 PBSC 既有的資料)→ 批次的 `DeclFormat` 是 `TJ`、`TaxpayerName` 是 NULL、`DeclaredAmount` 831,911.05、明細 154 列。
-   3. 同一批次再上傳 → 預覽顯示「批次已存在」,不能確認;用 Postman 直接再送一次 `Declaration/Confirm` → 回失敗訊息,資料不變。
+   3. 同一批次再上傳(2026-12-30 改)→ 預覽顯示可覆蓋的提示;按確認入帳 → 跳出覆蓋視窗。按 No → 資料不變;按 Yes → 舊批次 −1 並留原因、新批次寫入、工廠指到新批次、退稅單有撤回紀錄。用 Postman:不帶同意覆蓋的 UID 送 → `Please confirm the overwrite.`;帶錯的 UID,或舊批次已被覆蓋後再送 → `Please upload the files again.`;資料都不變。舊批次有補款、或三種日期已關帳 → 預覽就擋下,直接送 API 也擋下。
    4. 補建(模擬排程還沒替它建單的 BOL):用 SQL 把一張對到的退稅單改成作廢(`Status = 0`)後預覽 → 那張 BOL 標示確認時補建;確認後有一張新的退稅單與工廠層(T2),這批涵蓋它全部工廠的是 400,否則 300。
    5. 凍結:Closing 設 NBCP-E 2026-10-31 → 用 Postman 直接送申報日 2026-10-23 的批次 → 被擋;申報日 2026-11-03、入帳日 2026-11-05 → 可以;申報日 2026-11-03、入帳日 2026-10-30 → 入帳日早於申報日先被擋。
    6. 整批回復:用 Postman 送一個不合法的 CAP#(別家公司)→ 失敗訊息;`C_PM_TaxRefund_Batch`、`C_PM_TaxRefund_BatchLine` 沒有新資料,其他對到的單狀態不變。
@@ -1133,6 +1144,8 @@ SQL 腳本:
        - 第 2 步寫入成功的那一批:批次裡每張單的 `Currency` 都是 `RMB`。
    11. 容許值與底色(確認入帳前,在預覽視窗測;NBCP-E、`RMB` 那一筆參數的容許值是 7):把某一列的實際退稅金額改成比可退税额少 7.01 → 那一列的差異格有底色,批次列的差異也有底色;改成少 7.00 → 都沒有。測完不要確認,關掉視窗。
    12. 部分入帳與第二批:準備兩個批次的測試檔(用 Excel 改報關單號與供货方纳税号,另存 .xls),第一批只含某張 BOL 的甲工廠、第二批只含乙工廠 → 第一批確認後那張單 300、只有甲的工廠層有批次;第二批確認後變 400,BOL 清單視窗顯示「共 2 批」(T3)。再上傳一個含甲工廠的第三批 → 預覽擋「這家工廠已入帳」,用 Postman 直接送 `Declaration/Confirm` → 失敗訊息,資料不變。
+   13. 申報表附件(2026-12-30):確認入帳一個批次後,用 CapWebAPI `api/Attachment/List` 查 `ApplicationType=TaxRefundBatch`、`SourceId=批次 UID` → 列出這次的檔案,檔名和 `SourceFileNames` 一致,下載後內容和原檔相同;一次上傳兩個批次時,各批只有自己的檔案。第二層那一批的申報表欄有圖示,點了列出檔案、可下載,沒有刪除。
+   14. 附件存不進去(2026-12-30):讓上傳失敗(例如暫時把 `TaxRefund:CapWebApiBaseUrl` 設錯,或 CapWebAPI 白名單還沒有 `.xls`)後確認入帳 → 回 `The declaration files could not be saved as attachments: …`;`C_PM_TaxRefund_Batch`、`C_PM_TaxRefund_BatchLine` 沒有這一批的資料,對到的單狀態不變。測完改回設定。
 7. **背景**:使用者收到退稅款才上傳兩張表、補登資料(Phase 5 文件 §三-3;互動雛型)。逐列實際退稅金額、CAP# 輸入、申報日由使用者填、入帳日必填、申報日與入帳日不能晚於今天、差異依 CAP# 歸到 BOL,都照 Steve 確認過的互動雛型 `D:\Claude Cowork\BQL\Payment Mgmt\docs\雛型-退稅入帳登錄.html`(待確認 CheckList 第 51 項)。申報與實際退稅額來自申報表明細,不是工廠發票金額;差異(W − S)才會用到應退稅額。入帳記在 BOL × 工廠、部分已退狀態、明細記下當時的稅籍號碼與工廠,是 Steve 把實際退稅改成 BOL × 工廠時定的做法(T6 背景);明細記下稅籍號碼與工廠,之後廠商主檔改了也查得到當初怎麼對的。
 
 ### T8 查詢頁第一、二層:出口月份彙總與各次申報
@@ -1149,7 +1162,7 @@ SQL 腳本:
      - 未退稅額:該月還沒入帳的工廠的應退稅額合計(含部分已退單裡還沒入帳的工廠);已入帳但少收的部分算在差異,不算在未退。
      - 「未退稅額」「差異」欄頭各有一個 Non-Zero 勾選,勾了只列該欄不為 0 的月份;兩個都勾時兩欄都要不為 0。
      - 會計月份對照表還沒有的月份,出口月份旁標「暫用日曆月」(§2.8 #22)。
-   - 有申報的月份前面有 ▸,點了在該列下方展開第二層:這個月分到的各次申報,一次一列:申報日、申報年月、申報批次、已申報金額(幣別)、實際退稅日、實際退稅額(幣別)、差異(幣別)、BOL 數。批次列的金額是這個月的 BOL 在這一批入帳的工廠合計,只含這一批實際入帳的工廠;BOL 數是這一批涉及的 BOL 張數。這個月有掛在 BOL 的補款時,最後另加一列「補款(掛在 BOL,不分批次)」,只放那些補款的金額;沒有就不出現。點 BOL 數打開 BOL 清單視窗,只列該月這一批的 BOL。第二層的幣別跟著它上面那一列月份的幣別;一個批次裡的單都是同一種幣別(T7)。沒有申報過的月份沒有 ▸;展開裡沒有「尚未申報」列,也沒有「第 N 次」。
+   - 有申報的月份前面有 ▸,點了在該列下方展開第二層:這個月分到的各次申報,一次一列:申報日、申報年月、申報批次、已申報金額(幣別)、實際退稅日、實際退稅額(幣別)、差異(幣別)、BOL 數、申報表。實際退稅日是這個月分到這一批的工廠中最晚的那一天,不讀批次的入帳日;工廠的實際退稅日改過以後(T12)跟著變(2026-12-30 改)。申報表:有附件的批次顯示圖示,點了列出這批的申報表檔案、可下載,不能刪(T7);作廢的批次不顯示,它的檔案在畫面上看不到,資料仍保留(2026-12-30 加)。批次列的金額是這個月的 BOL 在這一批入帳的工廠合計,只含這一批實際入帳的工廠;BOL 數是這一批涉及的 BOL 張數。這個月有掛在 BOL 的補款時,最後另加一列「補款(掛在 BOL,不分批次)」,只放那些補款的金額;沒有就不出現。點 BOL 數打開 BOL 清單視窗,只列該月這一批的 BOL。第二層的幣別跟著它上面那一列月份的幣別;一個批次裡的單都是同一種幣別(T7)。沒有申報過的月份沒有 ▸;展開裡沒有「尚未申報」列,也沒有「第 N 次」。
    - 同一個批次會出現在好幾個月份底下,各顯示那個月分到的金額,跟 Excel 一樣。
    - 補款(T10):第一層的已退稅額、差異讀的是退稅單的實際退稅額與差異,本來就含補款。第二層申報列的實際退稅額是那個月這一批入帳的工廠的實際退稅額合計,含分到這些工廠的補款,所以有補款時會比批次當初的入帳金額(`C_PM_TaxRefund_Batch.ReceivedAmount`)多出補款;掛在 BOL 的補款只在「補款(掛在 BOL,不分批次)」那一列。實際退稅日、最後退稅日仍是批次入帳日,不是補款日。
    - 底色照 §2.9 第 5 條。容許值與延遲天數用那一列的幣別取;那個幣別還沒設定參數時,那一列不上底色,畫面上方提示「尚未設定退稅參數」並帶出幣別(§2.9)。出口金額(US$)這期先不顯示(§2.8)。
@@ -1171,7 +1184,7 @@ SQL 腳本:
       - 申報次數:工廠層 `COUNT(DISTINCT BatchUID)`;最後申報日、最後退稅日:工廠層 `DeclarationDate`、`ActualRefundDate` 的 `MAX`。工廠層的值用子查詢或 `OUTER APPLY` 先依退稅單彙總再 JOIN,不要直接 JOIN 工廠層後再 `SUM` 退稅單的欄位(一張單有幾家工廠就會重複加幾次)。
       - `HasOverdue`、`HasLateReceipt` 用 `MAX(CASE …)` 照 §2.9 第 1、2 條逐家工廠在 SQL 算好,前端只負責上色。
       - 延遲天數不由呼叫端傳入,因為各幣別的參數可以不同:查詢裡依每張退稅單的 `ExportCompany`、`Currency`,用 `OUTER APPLY (SELECT TOP 1 DelayDays FROM C_PM_TaxRefund_Param … ORDER BY EffectiveFrom DESC)` 取今天生效的那一筆,條件與 T3 的 `GetCurrentParam` 相同(出口公司與幣別相同、`Status = 1`、`EffectiveFrom` ≤ `@Today`)。`OUTER APPLY` 放在 `FROM` 子句,不要把子查詢寫進 `MAX(CASE …)` 裡。取不到參數的幣別,這兩個旗標都是 0。
-   5. `TaxRefundRepository.GetMonthBatches(exportCompany, periodYear, periodMonth, isCalendarMonth, currency, today)`:同樣的退稅單條件、該月與該幣別(`Currency = @Currency`,前端帶第一層那一列的幣別),JOIN 工廠層 `BatchUID IS NOT NULL` 的列,依工廠層的 `BatchUID` 分組並 JOIN `C_PM_TaxRefund_Batch` 取申報年月、申報批次、申報日;金額是工廠層的 `DeclaredRefundAmount`、`ActualRefundAmount`(含分到這家工廠的補款)、`DifferenceAmount` 加總,BOL 數是 `COUNT(DISTINCT BOL_NO)`;依申報日、申報年月、申報批次排序。另回一列「補款(掛在 BOL,不分批次)」:這個月、這個幣別的退稅單在 `C_PM_TaxRefund_Supplement` 中 `VENDOR_NO IS NULL`、`Status = 1` 的 `Amount` 加總(實際退稅額與差異都放這個數,BOL 數是有這種補款的 BOL 張數);加總是 0 就不回這一列。延遲天數的取法同第 4 步。
+   5. `TaxRefundRepository.GetMonthBatches(exportCompany, periodYear, periodMonth, isCalendarMonth, currency, today)`:同樣的退稅單條件、該月與該幣別(`Currency = @Currency`,前端帶第一層那一列的幣別),JOIN 工廠層 `BatchUID IS NOT NULL` 的列,依工廠層的 `BatchUID` 分組並 JOIN `C_PM_TaxRefund_Batch` 取申報年月、申報批次、申報日;實際退稅日取這組工廠層 `ActualRefundDate` 的 `MAX`(不讀批次的 `ReceivedDate`,T12);金額是工廠層的 `DeclaredRefundAmount`、`ActualRefundAmount`(含分到這家工廠的補款)、`DifferenceAmount` 加總,BOL 數是 `COUNT(DISTINCT BOL_NO)`;依申報日、申報年月、申報批次排序。另回一列「補款(掛在 BOL,不分批次)」:這個月、這個幣別的退稅單在 `C_PM_TaxRefund_Supplement` 中 `VENDOR_NO IS NULL`、`Status = 1` 的 `Amount` 加總(實際退稅額與差異都放這個數,BOL 數是有這種補款的 BOL 張數);加總是 0 就不回這一列。延遲天數的取法同第 4 步。
    6. `TaxRefundService.GetMonthSummary`、`GetMonthBatches`:用伺服器日期當 today,呼叫第 4、5 步。`GetMonthSummary` 的回應除了月份列,另帶今天生效的參數與伺服器今天的日期,寫法同 T3 第 4 點第 5 步的 `List`:查詢結果有幾種幣別就帶幾組(幣別、容許值、延遲天數),各用 `GetCurrentParam(exportCompany, 那個幣別)`(T3)取,查不到的幣別不帶。前端用它算 §2.9 第 3 條(月份列、申報列的差異合計跟那一列幣別的容許值比)與「尚未設定退稅參數」的提示。
    7. Controller:`POST TaxRefund/Summary/Month`、`POST TaxRefund/Summary/MonthBatches`。
    8. 前端:第一層表格加合計列與合計文字(合計在前端加總,依回傳列的 `Currency` 分組,一種幣別一組;只有一種幣別時就只有一組);Non-Zero 勾選在前端篩選,不重查;▸ 展開時查第二層(帶該列的 `Currency`)並插在該列下方;點出口報關數、BOL 數時,把該月的 B/L Date 起訖、該列的 `Currency`(與 `BatchUID`)帶進 BOL 清單視窗。欄名、每列與合計的幣別標示用 T3 的共用函式。第 3 條的底色與「尚未設定退稅參數」的提示,用第 6 步回應帶的各幣別參數,依每一列的 `Currency` 找對應的那一組。拿掉 T3 暫用的月份輸入。
@@ -1229,7 +1242,7 @@ SQL 腳本:
 4. **要改的地方**:
    1. 前提:T5(`IsManager()`)、T7 完成。
    2. `TaxRefundService.RollbackRefund(refundUID, batchUID, reason, conn, trans)`:這張單在這一批入帳的工廠,清工廠層的 `BatchUID`、`DeclarationDate`、`DeclaredRefundAmount`、`ActualRefundDate`、`ActualRefundAmount`、`DifferenceAmount`;`ExportDate` 不清(出口日期是事實,不隨批次作廢);別批的工廠不動。再從工廠層重新加總退稅單的 `DeclaredRefundAmount`、`ActualRefundAmount`、`DifferenceAmount`(§2.2),狀態照 §2.3 重定(還有別批的工廠已入帳 → 300,否則 100);撤回紀錄寫在退稅單的 `LastRollbackBy/On/Reason`。只給第 3 步在交易裡呼叫,不開成端點。
-   3. `TaxRefundBatchService.VoidBatch(batchUID, reason)`:開頭檢查 `IsManager()`(T5),沒有角色回失敗訊息;原因必填;這一批的工廠有有效補款,或這批涉及的 BOL 有掛在 BOL 的有效補款 → 回失敗訊息「這個批次有單還有補款,請先取消補款:{CAP#(工廠、掛在 BOL)}」,不作廢;批次的申報日、入帳日都 `CheckFrozen`;一個交易內,批次涉及的每張單 `RollbackRefund`,批次 Status −1。明細保留不刪。
+   3. `TaxRefundBatchService.VoidBatch(batchUID, reason)`:開頭檢查 `IsManager()`(T5),沒有角色回失敗訊息;原因必填;這一批的工廠有有效補款,或這批涉及的 BOL 有掛在 BOL 的有效補款 → 回失敗訊息「這個批次有單還有補款,請先取消補款:{CAP#(工廠、掛在 BOL)}」,不作廢;批次的申報日、入帳日與這批工廠最早的實際退稅日都 `CheckFrozen`(最早的實際退稅日 2026-12-30 加:T12 改過日期後,同一批的工廠日期可能不同);一個交易內,批次涉及的每張單 `RollbackRefund`,批次 Status −1。明細保留不刪。
       - 有效補款的查法:在 `TaxRefundSupplementRepository`(T1 已建)加 `GetActiveCapNosByBatch(batchUID)`:工廠層 `BatchUID = @BatchUID` 的列,JOIN `C_PM_TaxRefund`(`Status <> 0`)JOIN `PO_BOL` 取 `EXPORT_REFERENCE`;`C_PM_TaxRefund_Supplement`(`Status = 1`)符合「`VENDOR_NO` 是這一批的那家工廠」或「`VENDOR_NO IS NULL`(掛在 BOL)」的,回傳 CAP# 與工廠(掛在 BOL 的標「掛在 BOL」)。補款的新增與取消在 T10 才做,T10 完成前這個查詢一定是空的。
       - 有這一道檢查,走到 `RollbackRefund` 的工廠都沒有有效補款,這張 BOL 也沒有掛在 BOL 的有效補款;退稅單也沒有存補款合計的欄位(§2.2),第 2 步照列的欄位清空、重新加總就夠了。已取消的補款列留著不動。
    4. Controller:`POST TaxRefund/Batch/Void`。
@@ -1483,6 +1496,42 @@ SQL 腳本:
    6. 資料量:建單起點設成兩年前,在 DEV 跑一次,把三家各自的執行時間寫進完成回報(上線時補建近兩年的 BOL 後,`CheckDrafts` 每天要重算的單會變多)。
 7. **背景**:建單改成排程、拿掉查詢頁的建單按鈕,是 Steve 定的做法:使用者不用記得每個月去建單。建單起點固定在補建的起點,所以端點只找還沒有退稅單的 BOL(T2 第 4 點第 3 步),每天處理的量不會隨上線時間變長。建單起點用補建的起點、不用上線當月,是 Steve 定的:B/L Date 在上線前、發票在補建之後才 Closed 的 BOL,排程才建得到。保留端點讓 PG 指定區間補建,也是 Steve 定的。每天另外檢查全部草稿,是因為建單只找 Importing 以後四個階段的 BOL,已取消或退回 Processing 的 BOL 在建單查詢裡找不到,不另外檢查就作廢不到。排程帳號與 token 先暫定用排程專用帳號。
 
+### T12 修改已入帳工廠的實際退稅日與實際退稅額(2026-12-30 加)
+
+1. **要做什麼**:已入帳的工廠,由 `Tax Refund Manager` 修改這家工廠的實際退稅日,以及它在這一批的申報明細逐列實際退稅金額。只改這一家,同一批的其他工廠不動:同一批各工廠實際收到稅款的日期可能不同。
+2. **改完使用者看到什麼**:
+   - 入口:BOL 清單視窗展開工廠表後,已入帳工廠的 Actual Refund Date、Actual Refund 兩格可以點(只有 `Tax Refund Manager` 看得到);沒入帳的工廠兩格空白、不能點。
+   - 修改視窗:標題 `Edit Actual Refund — {CAP#} / {工廠}`;欄位:Actual Refund Date、這家工廠在這一批的申報明細(Seq No.、Ref No.、Purchase Invoice No.、可退税额、實際退稅金額可改)、合計、Reason(必填)。
+   - 工廠的 Actual Refund 等於明細加總加上分到這家工廠的有效補款,不能直接改總數。
+   - 改完以後跟著變:工廠的差異;退稅單的實際退稅額與差異;批次的入帳金額;BOL 列的最後實際退稅日(取各工廠最晚的日期);第二層的實際退稅日(T8);底色(§2.9)。
+3. **資料範例**(示意):CA38-019 的 ZJYT 在批次 202612-811,實際退稅日 2026-11-05、實際退稅額 2,392.92;同一批的 ZJHS-3 也是 11-05。把 ZJYT 改成 2026-11-10、2,400.00 → ZJYT 的實際退稅日變 11-10,ZJHS-3 仍是 11-05;BOL 列與第二層 811 那一列都顯示 11-10;批次的 `ReceivedDate` 仍是 11-05。
+4. **要改的地方**:
+   1. `TaxRefundBatchService.UpdateFactoryActual(request)`。檢查依序,任一項不通過就回對應訊息:
+      1. 不是 Manager → `Only Tax Refund Manager can do this.`
+      2. 原因沒填(上限 500 字)→ `Please enter the reason for the change.`
+      3. 工廠沒入帳 → `This factory has not been refunded, so there is nothing to change.`
+      4. 批次不存在或已作廢 → `The batch is not found or has been voided.`
+      5. 明細不屬於這家工廠這一批、金額沒填、金額小於 0。
+      6. 實際退稅日:必填;不能晚於今天(伺服器日期);不能早於申報日;要早於這家工廠或掛在 BOL 的有效補款的補款日(和新增補款「補款日要晚於入帳日」的規則一致,T10)。
+      7. 什麼都沒改 → `Nothing was changed.`
+      8. 原本與新的實際退稅日都 `CheckFrozen`(§2.7)。
+   2. 一個交易:交易內再讀一次批次與工廠,被別人改過或批次已作廢 → `This factory was changed by someone else. Please reload and try again.`;寫明細的 `ActualRefundAmount` 與工廠的 `ActualRefundDate`;重算工廠與退稅單的實際退稅額、差異(含補款),重算批次的 `ReceivedAmount`;寫一筆 `CAPLogs`(工廠、批次、日期與金額的原值→新值、改過的明細、原因)。
+   3. 查詢:BOL 清單的最後實際退稅日、第二層的實際退稅日,都從工廠層取 `MAX(ActualRefundDate)`(T3、T8)。
+   4. T9 作廢批次的凍結檢查加上這批工廠最早的實際退稅日(§2.7)。
+   5. Controller:`POST TaxRefund/Factory/UpdateActual`。
+   6. 前端:BOL 清單工廠表的兩格可點(只限 Manager)、修改視窗;存檔後重新查詢。
+5. **不要做的事**:
+   - 不要整批連動:改一家工廠,不動同一批其他工廠的日期。
+   - 不要讓使用者直接改工廠的實際退稅額總數:它要等於明細加總加補款,否則和明細對不起來。
+   - 不要改批次的 `ReceivedDate`。
+6. **怎麼測**:
+   1. 一般使用者看不到可點的兩格;直接打 API → `Only Tax Refund Manager can do this.`
+   2. 照第 3 點的範例修改 → ZJYT 的日期與金額、退稅單合計、批次入帳金額、BOL 列與第二層的日期都跟著變;ZJHS-3 不變;`CAPLogs` 有一筆原值→新值。
+   3. 逐項觸發第 4 點第 1 步的各個檢查 → 回對應訊息,資料都不變。
+   4. 凍結:關帳日設在原日期或新日期以後 → 被擋。
+   5. 測完改回原值。
+7. **背景**:2026-12-29 Will 提出、本人同意:原本只能作廢整批再上傳;同一批各工廠實際收到稅款的日期可能不同,要能逐家修改。最後實際退稅日與第二層的實際退稅日改成取工廠最晚的日期,是本人 2026-12-29 定的。
+
 ## 5. 跟其他包的關係
 
 - 用到別包的:B 建的會計月份表 `C_PM_AccountingPeriod`(分工總表 §2.10),T8 用它歸月;還沒有的月份暫用日曆月(§2.8 #22)。其他只讀 PBSC 既有的表(例外是 T6 代為補 `VENDOR.CompanyTaxId`,§2.2 末段)。
@@ -1565,6 +1614,11 @@ SQL 腳本:
 ---
 <!-- 以下為附錄:修訂紀錄。交付版可自此截斷。 -->
 ## 附錄. 修訂紀錄
+
+- 2026-12-30:Will 提出、本人同意的三項(Will 直接改本文,本人 2026-12-30 指示)。
+  - 新增 T12:`Tax Refund Manager` 逐家工廠修改實際退稅日與明細實際退稅金額。§2.2(工廠層 `ActualRefundDate`、批次 `ReceivedDate`、`ReceivedAmount`)、§2.7、§2.8 #14、T8 第二層的實際退稅日、T9 的凍結檢查跟著改。原寫:實際退稅日就是批次入帳日,登錄錯了只能作廢批次後重新上傳。
+  - 重複上傳同一批次改成確認後覆蓋:舊批次作廢保留,有補款或已關帳時擋下,所有人都能覆蓋,覆蓋原因自動記錄(T6、T7、§2.7、§2.8 #14)。原寫:預覽顯示「批次已存在」、不能確認。
+  - 上傳的申報表存成附件:T7 確認入帳時由後端在交易內存到 CapWebAPI,失敗整批不入帳;T8 第二層加申報表欄;§2.2 `SourceFileNames`、§2.8 加一列;CapWebAPI 白名單加 `.xls,.xlsx`。原寫:只存檔名。
 
 - 2026-12-09 02:56:實際退稅改記在 BOL × 工廠(Steve 2026-12-08～12-09 逐項檢視 BOL × 工廠雛型後定案,2026-12-09 同意照改法檔改,原話「由 Claude 照改」)。改法檔 `D:\Claude Cowork\BQL\Payment Mgmt\docs\PBSCC-6709\_待改\PBSCC-6714_工作包E改法-BOLx工廠_20261209.md`;設計依據 `C:\Users\user\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\side-session-notes\local_dc088dc0-29a1-4b59-9d1b-65ce5cbf0d42\工作包E_BOLx工廠改法清單_20261209.md`;雛型 `D:\Claude Cowork\BQL\Payment Mgmt\docs\雛型-退稅入帳登錄_BOLx工廠_草稿.html`。
   - 起因:會計 Excel(2026 DJCP)同一個 CAP# 的不同工廠分在不同月份申報;Rita 天津申報檔一個 CAP# × 一家供貨方一張增值稅發票、一張報關單可對到兩個 CAP#。原設計一張 BOL 只能入一個批次(代碼 5 擋第二批)。
